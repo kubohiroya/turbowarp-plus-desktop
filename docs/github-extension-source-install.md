@@ -38,7 +38,7 @@ Loader 0.17.0はbuild receipt／4成果物lock全体を追加requestや作品man
 - [x] 取得応答前・build中・許可待ちの取消、作品置換、拒否、Loader rollbackを確認する。
 - [x] 復元不能時の元作品データとエラー画面への引き渡し、追加停止を確認する。
 - [x] 公開Loaderの通常追加でSB3内のJS・digest・固定commit URLが一致する。
-- [x] Node 26の対象32件、公開Loader結合5ケース、保護有効のheadless Chromiumの日英18ケースが成功。詳細は[証拠](evidence/github-extension-source-install.json)を参照。
+- [x] Node 26の当初32件、公開Loader結合5ケース、保護有効のheadless Chromiumの日英18ケースが成功。下記のCI修正後は変更test fileの10件、公開Loader4ケース、browser18ケースを再確認し、変更しない他23件とnative結合は既存成功を再利用する。詳細は[証拠](evidence/github-extension-source-install.json)を参照。
 - [ ] 更新headの配布物CI、実Electron IPC transportと固定製品rendererでの受け入れ。
 - [ ] 他OS／architectureの実効境界、必要時取得、容量表・cache管理、receipt全体保存の共通契約。両Issueはopenを維持する。
 
@@ -56,7 +56,13 @@ node scripts/verify-github-source-install.mjs
 ```
 
 実取得を含める場合は `TW_PLUS_SOURCE_BUILD_ELECTRON` と `TW_PLUS_SOURCE_BUILD_RESOURCES` に既存検証済みruntime／payloadを指定する。証拠出力先は `TW_PLUS_SOURCE_INSTALL_EVIDENCE`。通常のNode 24 matrixは追加しない。
-Linux配布物CIで対象32件と固定Editorの公開Loader4ケースを実行する。worker／payload／隔離policyは本差分で変更しない。過去の成功を新しい配布物CIの成功と読み替えない。
+Linux配布物CIで対象33件と固定Editorの公開Loader4ケースを実行する。worker／payload／隔離policyは本差分で変更しない。過去の成功を新しい配布物CIの成功と読み替えない。
+
+### PR #92の標準renderer依存解決の修正
+
+初回公開head `48ec1e5` のD3とLinuxの32件・Loader4ケースは成功したが、配布物CIのLinux／Windowsは `webpack:prod` で失敗した。標準rendererでも到達するcontrollerが、Plus renderer専用のsecurity-dialogを直接importしていたことが原因。Editor固定の変更はこの標準buildの失敗原因ではない。
+`extension-source-metadata.js` を標準側の利用不可adapterとし、Plus webpackだけが固定Editorの共有parserへaliasする。既存のLoader adapterと同じ境界で、通常rendererへ新しい依存を追加しない。metadata parserとLoaderの実装・信頼判断は変更しない。
+実Webpack 4.47.0でcontrollerのimport graphをビルドする回帰テストを追加し、修正前の同じ解決エラーと修正後の成功を確認した。これは対象module graphの検査であり、製品renderer全体のbuild成功とは区別する。再公開後の配布物CIで全体を確認する。
 
 ## 切り戻し
 

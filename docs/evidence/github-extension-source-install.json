@@ -292,5 +292,90 @@
     "package-lock.json": "34eb0b3f8c2614061ede04caee72891a368c19545f8592430ead12720a53ec60",
     "config/plus-renderer.json": "d89297417f2e8a96c8e5e2098517b34a3b4776b987e604df2decd32158b2b8d5",
     "config/feature-flags.js": "c43f57f023b4e2d072936f030249fcf0580cd2395d3d373fdea4d57a5a1aa04c"
+  },
+  "rendererBoundaryCorrection": {
+    "initialPublicHead": "48ec1e53759b992cc351154b73ede958677223a8",
+    "failedRun": "https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46202548734",
+    "cause": "Standard renderer directly imported the Plus-only metadata package",
+    "mainEditorPinChangeIsCause": false,
+    "webpack": "4.47.0",
+    "baselineRegression": "Failed with the same missing security-dialog module",
+    "afterCorrection": {
+      "sourceInstallTests": 10,
+      "failed": 0,
+      "skipped": 0,
+      "sourceControllerImportGraphBuild": "passed",
+      "publicLoader": {
+        "node": "26.7.0",
+        "loader": "0.17.0",
+        "reports": [
+          {
+            "name": "ordinary Loader addition",
+            "passed": true,
+            "sb3BytesAndCommitPreserved": true,
+            "sha256": "9e3f760e0106a4c1cb17956c58833e939a87af8668a69f86548e11cd7e5a13c6",
+            "authorizations": 1
+          },
+          {
+            "name": "Loader execution denial",
+            "passed": true,
+            "originalProjectPreserved": true,
+            "authorizations": 1
+          },
+          {
+            "name": "cancel during Loader permission review",
+            "passed": true,
+            "originalProjectPreserved": true,
+            "authorizations": 1
+          },
+          {
+            "name": "Loader rollback after VM failure",
+            "passed": true,
+            "originalProjectPreserved": true,
+            "authorizations": 1
+          }
+        ],
+        "vmIsFixture": true,
+        "ipcTransportIsFixture": true,
+        "productRendererOrGuiTested": false
+      },
+      "browser": {
+        "node": "26.7.0",
+        "browser": "159.0.8154.6",
+        "browserSecurityDisabled": false,
+        "loader": "0.17.0",
+        "securityDialog": "0.15.1",
+        "vmAndIpcAreFixtures": true,
+        "modalAndCssModulesUseFixtures": true,
+        "passed": 18,
+        "failed": 0,
+        "locales": [
+          "ja",
+          "en"
+        ],
+        "viewports": [
+          "1280x900",
+          "640x480"
+        ],
+        "scenarios": [
+          "allow",
+          "deny",
+          "rollback",
+          "fetch cancellation",
+          "expiry",
+          "recovery"
+        ]
+      }
+    },
+    "reuse": "Unchanged 23 targeted tests and native compiler integration reuse previous successful source checks; controller body is unchanged except parser import adapter",
+    "isolatedHarnessSetup": "The temporary NODE_PATH was extended with the existing Babel React preset after its initial lookup failed",
+    "productRendererBuild": "pending republication CI",
+    "sourceSHA256": {
+      "src-renderer-webpack/editor/gui/github-extension-source-install.js": "d7cad435419100ef877a87540884540922e16c4c56fb09dc201ba0f1b9de17fd",
+      "src-renderer-webpack/editor/gui/extension-source-metadata.js": "2e4a0472a8ffbaf70a87abda8f3f9ca26e57f64323100cdaca220161af0e4753",
+      "scripts/plus-renderer.webpack.cjs": "055629b89869e2d41d6b0abe5eed9f4c788812dbe8366fed661a72fad69389f5",
+      "scripts/verify-github-source-install.mjs": "4149aaf7df9e3178c2620cabab4720f042826668d63b75b9cf203173930fbd1e",
+      "test/github-extension-source-install.test.js": "e40db11beb5e59812f2091adc25e6ed40f8fac3c70139183db826a1a2061c3b0"
+    }
   }
 }

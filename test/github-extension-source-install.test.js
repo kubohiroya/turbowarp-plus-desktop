@@ -15,7 +15,7 @@ const load = async getHost => {
   const {code} = transformSync(readFileSync(filename, 'utf8'), {filename, configFile: false, babelrc: false,
     presets: [[require.resolve('@babel/preset-env'), {targets: {node: 'current'}, modules: 'commonjs'}]]});
   const imports = {'./local-extension-authoring.js': {getExtensionAuthoringHost: getHost},
-    '@kubohiroya/turbowarp-extension-security-dialog': {parseExtensionMetadata: () => ({name: 'Fixture', banner: 'https://unwanted.test/image'})},
+    './extension-source-metadata.js': {parseExtensionMetadata: () => ({name: 'Fixture', banner: 'https://unwanted.test/image'})},
     './source-build-feedback.mjs': source};
   const module = {exports: {}};
   new Function('require', 'module', 'exports', code)(name => {
@@ -206,4 +206,23 @@ test('the input and confirmation screen renders both locales without granting pe
     assert.ok(markup.includes(locale === 'ja' ? 'サンドボックス内' : 'Runs in the sandbox'));
     assert.ok(render({phase: 'recovery', error: 'PROJECT_RECOVERY_REQUIRED'}).includes('disabled=""'));
   }
+});
+
+test('the standard renderer builds the source controller without Plus-only packages', async t => {
+  const {mkdtemp, rm} = require('node:fs/promises');
+  const {tmpdir} = require('node:os');
+  const webpack = require('webpack');
+  const directory = await mkdtemp(path.join(tmpdir(), 'github-source-renderer-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const stats = await new Promise((resolve, reject) => {
+    webpack({mode: 'development', devtool: false, target: 'web',
+      entry: path.join(root, 'github-extension-source-install.js'),
+      output: {path: directory, filename: 'controller.js', hashFunction: 'sha256'},
+      resolve: {modules: []},
+      module: {rules: [{test: /\.js$/u, include: root, loader: require.resolve('babel-loader'),
+        options: {configFile: false, babelrc: false, presets: [require.resolve('@babel/preset-env')]}}]}
+    }, (error, result) => error ? reject(error) : resolve(result));
+  });
+  assert.equal(stats.hasErrors(), false, JSON.stringify(stats.toJson({all: false, errors: true}).errors));
+  assert.ok([...stats.compilation.fileDependencies].includes(path.join(root, 'extension-source-metadata.js')));
 });

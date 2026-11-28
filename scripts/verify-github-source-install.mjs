@@ -20,7 +20,7 @@ const {code} = transformSync(await readFile(filename, 'utf8'), {filename, config
   presets: [[require.resolve('@babel/preset-env'), {targets: {node: 'current'}, modules: 'commonjs'}]]});
 const feedback = await import(new URL('../src-renderer-webpack/editor/gui/source-build-feedback.mjs', import.meta.url));
 const imports = {'./local-extension-authoring.js': loader,
-  '@kubohiroya/turbowarp-extension-security-dialog': {parseExtensionMetadata}, './source-build-feedback.mjs': feedback};
+  './extension-source-metadata.js': {parseExtensionMetadata}, './source-build-feedback.mjs': feedback};
 const module = {exports: {}};
 new Function('require', 'module', 'exports', code)(name => {
   assert.ok(Object.hasOwn(imports, name), name); return imports[name];

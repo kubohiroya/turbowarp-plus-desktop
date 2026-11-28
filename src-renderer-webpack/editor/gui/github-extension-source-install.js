@@ -1,5 +1,5 @@
 import {getExtensionAuthoringHost} from './local-extension-authoring.js';
-import {parseExtensionMetadata} from '@kubohiroya/turbowarp-extension-security-dialog';
+import {parseExtensionMetadata} from './extension-source-metadata.js';
 import {sourceBuildDiagnostics, sourceBuildMeasurements} from './source-build-feedback.mjs';
 
 const repositoryName = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/u;
