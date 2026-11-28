@@ -31,3 +31,11 @@ node --test --test-timeout=45000 test/extension-development.browser.ts
 - pending: 共有UIの公開と固定rendererを使う製品統合。UIの文言・状態表示の本体はsecurity-dialogが所有する。
 
 アダプターをrevertすれば既存ダイアログへ戻ります。製品固定を変更した後は、対応するEditor/rendererも直前版へ戻します。開発フォルダ、作品、正常ビルドやsessionの承認形式は変更しません。
+
+## ソースビルドの診断・計測値（PR #81のmain追従）
+
+共有UI 0.15.0のsession契約は、ビルド失敗と実行時診断を扱う一方、`buildDiagnostics`／`measurements`の表示を持たない。Desktopは既存の`DialogFrame`接続で、拡張ID・フォルダに対応した補足表示を添える。共有UIの内部DOMや承認・実行APIを変更しない。従来画面と補足表示は同じfeedback componentを使う。
+
+frameへの状態はReact contextで渡し、component identityを維持する。計測値更新でModalの再作成や展開状態の喪失を起こさず、表示が縦に長い場合はスクロールできる。artifact／addonの既存経路とEditor/SDKの固定値は保持する。将来共有UIへ同じ表示を統合するときは、重複表示を避ける接続を改めて検証する。
+
+Node 26の対象13件と、公開0.14.0／0.15.0による日英4ケース・headless browser8ケースは成功した。[互換性証跡](evidence/source-build-feedback-main-compatibility.json)を参照。画面付きElectron、実OSのフォルダ選択、製品renderer全体の受け入れをこのfixture検証で代替しない。

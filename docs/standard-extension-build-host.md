@@ -71,11 +71,14 @@ receipt は snapshot、lockfile、compiler の版と integrity、全出力 hash 
 
 ### フィードバック表示の受け入れ基準と依存
 
-- 対象 Issue は Desktop #67、依存は PR #79。作業ブランチは `feat/extensions/source-build-feedback`。PR #79 の `687ac32` を base とする直列の差分。
+- 対象 Issue は Desktop #67。PR #79／#82を取り込んだmainへ追従する。作業ブランチは `feat/extensions/source-build-feedback`。Toolchain 0.31.3と共有開発UIの接続を保持する。
 - 監視中の構文エラー位置とコードを表示し、変化した座標を反映する。成功・停止で古い診断を消し、実行時エラーと区別する。
 - 初回成功・再ビルドの計測値を表示する。同一出力でも新しい source 世代の値を通知し、JS の再適用は行わない。
 - 適用失敗で前回の値を失わない。共有 compiler を各拡張の追加容量として合算しない。計測していない値を 0 として表示しない。
 - 切り戻しはこのフィードバック差分を revert し、PR #79 の build receipt・計測 API と正常成果物を保持する。source build 自体の停止方法は従来どおり。
+- 共有UIを使う場合も、DesktopのDialogFrameからsessionごとの相対診断と計測値を補足表示する。共有UI 0.15.0自体はこれらのfieldを描画しないため、session転送だけで表示済みとは扱わない。フレームは同じcomponentを維持し、更新でModalや計測値の展開状態を作り直さない。
+- [main向け互換性の証跡](evidence/source-build-feedback-main-compatibility.json): Node 26の対象13件がskipなしで成功。公開SDK 0.14.0／0.15.0の実exportで日英4ケース、保護有効のheadless Chromium 159で2 viewport×日英×2版の8ケースを確認。旧版の従来UIと新版の共有UIの両経路で、診断消去・既知計測値・横幅とModal/展開状態を検証した。ModalとCSS Modulesの接続はfixtureであり、製品renderer全体や新しいDMGの検証とは区別する。
+
 
 Toolchain の取得と共有保存契約の横断検証は次のコマンドで再現する。Toolchain は公開版 0.31.3 を固定して導入した package directory、または同版の信頼する checkout からビルドしたものを用いる。未信頼の拡張ソースをこの変数へ指定しない。
 

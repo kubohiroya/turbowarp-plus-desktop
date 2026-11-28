@@ -47,6 +47,12 @@
     overflow: hidden;
 }
 
+.development-feedback-body {
+    max-block-size: calc(100vh - 180px);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
 .development-review {
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;

@@ -136,3 +136,45 @@ test('development dialog renders shared capacity and safe compile coordinates se
     assert.ok(markup.includes(locale === 'ja' ? '拡張間で共有' : 'shared across extensions'));
   }
 });
+
+test('the shared dialog frame keeps feedback associated with each source session', async () => {
+  const React = require('react');
+  const {renderToStaticMarkup} = require('react-dom/server');
+  let sharedProps;
+  const {LocalExtensionDevelopmentDialog} = load('local-extension-development-dialog.jsx', {
+    react: React,
+    'scratch-gui/src/components/modal/modal.jsx': ({children}) => React.createElement('section', null, children),
+    '@kubohiroya/turbowarp-extension-security-dialog': {parseExtensionMetadata: () => ({name: 'fixture'})},
+    '@kubohiroya/turbowarp-extension-security-dialog/react': {
+      ExtensionDevelopment: props => {
+        sharedProps = props;
+        return React.createElement(props.DialogFrame, {title: 'shared'},
+          React.createElement('p', null, 'Shared development controls'));
+      }
+    },
+    '@kubohiroya/turbowarp-extension-security-dialog/project-review.css': {},
+    './desktop-settings-menu.css': {},
+    './source-build-feedback.mjs': await feedback()
+  });
+  const onToggle = () => assert.fail('Rendering must not change a session');
+  const sessions = [
+    {token: 'failed', id: 'first', directory: '/first', mode: 'source', buildError: 'LOCAL_EXTENSION_SOURCE_FAILED',
+      buildDiagnostics: [{code: 'PARSE_ERROR', file: 'src/first.ts', line: 2, column: 4}],
+      measurements: {inputBytes: 1024}},
+    {token: 'ok', id: 'second', directory: '/second', mode: 'source', measurements: {outputBytes: 2048}},
+    {token: 'artifact', id: 'artifact', directory: '/artifact', mode: 'artifact', measurements: {inputBytes: 999}}
+  ];
+  for (const locale of ['ja', 'en']) {
+    const markup = renderToStaticMarkup(React.createElement(LocalExtensionDevelopmentDialog, {locale, sessions, onToggle}));
+    assert.ok(markup.includes('Shared development controls'));
+    const first = /data-feedback-session="failed"[^>]*>([\s\S]*?)<\/section>/.exec(markup)?.[1];
+    const second = /data-feedback-session="ok"[^>]*>([\s\S]*?)<\/section>/.exec(markup)?.[1];
+    assert.ok(first?.includes('src/first.ts:2:4 (PARSE_ERROR)') && first.includes('1.0 KiB'));
+    assert.ok(second?.includes('2.0 KiB') && !second.includes('src/first.ts'));
+    assert.ok(!markup.includes('data-feedback-session="artifact"'));
+    assert.ok(!first.includes('0 B'), 'Unknown measurements must not be shown as zero');
+    assert.ok(markup.includes(locale === 'ja' ? '前回の正常ビルド' : 'Last successful build'));
+    assert.equal(sharedProps.onToggle, onToggle);
+    assert.deepEqual(sharedProps.sessions.map(session => session.execution), ['sandboxed', 'sandboxed', 'sandboxed']);
+  }
+});
