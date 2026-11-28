@@ -40,7 +40,9 @@ receipt は snapshot、lockfile、compiler の版と integrity、全出力 hash 
 
 ローカル開発の開始結果・更新候補には `buildReceipt` と `measurements` を添える。実行環境の詳細は renderer へそのまま転送しない。source の世代が変わった場合は receipt を含む候補全体を破棄し、最後の正常版を保持する。renderer は既知の非負整数の計測値だけを採用し、作品への正常適用後に表示を更新する。同一出力へ変換される新しい source 世代も計測値を通知するが、同じ JS は再適用しない。
 
-構文エラーは `{code, file, line, column}` の診断だけを返す。file は `src/` 内の相対名、line／column は 1 始まり。絶対パス・compiler message・source snippet を IPC に流さない。監視中の失敗通知は同じエラーコードでも位置が変われば再送し、再ビルドを省略する失敗 cache でも診断を保持する。開発フォルダ一覧は監視中の診断を表示し、成功・停止で消す。初回追加・再開の失敗を返す既存の invoke では、診断の詳細を転送しない。
+構文エラーは `{code, file, line, column}` の診断だけを返す。file は `src/` 内の相対名、line／column は 1 始まり。絶対パス・compiler message・source snippet を IPC に流さない。監視中の失敗通知は同じエラーコードでも位置が変われば再送し、再ビルドを省略する失敗 cache でも診断を保持する。開発フォルダ一覧は監視中の診断を表示し、成功・停止で消す。
+
+初回追加・再開の構文エラーでは、既存の `local-extension-start`／`local-extension-set-enabled` が `{sourceFailure: {code: 'LOCAL_EXTENSION_SOURCE_FAILED', diagnostics}}` を返す。mainで再検査した最大16件の相対座標だけを、複製可能な通常の値として返す。Errorの独自propertyへ依存せず、session、成果物、receipt、実行権限を含めない。位置がない場合や他のエラーは既存どおり失敗する。初回は未登録のまま、再開失敗は停止したまま前回正常値を保持する。取消・画面遷移後の結果は表示も反映もしない。
 
 計測値は入力、出力、展開済み payload、追加 Node 取得、観測 RSS、時間、job の cache と一時ファイル内容。圧縮したインストーラーの増分と OS の filesystem cache は含まない。現在の compiler は同梱であり、必要時取得サービスや cache 削除 UI はこの変更の対象に含まない。
 
@@ -90,6 +92,19 @@ node scripts/verify-standard-extension-host.mjs
 ```
 
 ## 統合前の残条件と切り戻し
+
+### 初回追加・再開の診断表示
+
+対象はDesktop #67、依存はmainへ統合済みのPR #81。作業ブランチは `fix/extensions/initial-source-build-diagnostics`。取得・隔離コンパイル・承認の方式と、Toolchain／Editor／共有UIの固定先を保持する。
+
+- [x] 初回失敗の相対診断を未登録の状態で表示し、leaseや作品への適用を生じさせない。
+- [x] 再開失敗は対象sessionへ表示し、停止状態・最後の正常ビルドと計測値を保持する。
+- [x] 再試行で古い診断を消し、取消後の遅い失敗で既存sessionを停止しない。
+- [x] mainの応答は検査したcode／相対file／行／列だけ。ソース本文・絶対パス・raw Errorを転送しない。
+- [x] Node 26の関連16件、HOCのBabel compile、公開SDK 0.14.0／0.15.0／0.15.1による従来／共有UIの日英描画・headless browserが成功。[証跡](evidence/initial-source-build-diagnostics.json)を参照。
+- [ ] 公開後の配布物CI。実IPC transport・製品GUI/OS入力・他OSのsource build受け入れは別の検証とし、fixtureの成功で完了扱いしない。
+
+切り戻しはこの診断応答・表示の差分をrevertし、PR #81の監視中診断・計測API・正常成果物を保持する。source build全体の停止方法は従来どおり。
 
 この差分の公開・CI・新しい macOS 配布物での afterPack 検証は、ローカルの受け入れ結果と区別する。Toolchain #103 は open のままとし、対応を宣言する環境と元の DoD を照合して完了判定する。Desktop #67 の GitHub 取得 UI／限定 IPC、必要時取得、初回・複数拡張・削除時の容量表と cache 管理、他環境の実行境界は引き続き別の差分で進める。今回の計測表示だけで、これらを完了としない。
 

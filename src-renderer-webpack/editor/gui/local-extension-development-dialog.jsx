@@ -114,10 +114,12 @@ const ExtensionFrame = ({title, onCancel, children}) => {
   const feedback = React.useContext(BuildFeedbackContext);
   const sessions = feedback?.sessions.filter(session => session.mode === 'source' &&
     (session.measurements || (session.buildError && session.buildDiagnostics?.length))) ?? [];
+  const errorDiagnostics = feedback?.error ? feedback.errorDiagnostics ?? [] : [];
   const text = messages(feedback?.locale ?? 'en');
   return <Modal contentLabel={title} className={reviewStyles.frame} onRequestClose={onCancel}>
-    <div className={`${reviewStyles.body} ${styles.developmentBody} ${sessions.length ? styles.developmentFeedbackBody : ''}`}>
+    <div className={`${reviewStyles.body} ${styles.developmentBody} ${sessions.length || errorDiagnostics.length ? styles.developmentFeedbackBody : ''}`}>
       {children}
+      <SourceBuildFeedback session={{buildError: feedback?.error, buildDiagnostics: errorDiagnostics}} text={text} />
       {sessions.map(session => <section key={session.token} data-feedback-session={session.token}>
         <h3>{session.id}</h3>
         <p>{text.folder}: <code>{session.directory}</code></p>
@@ -127,9 +129,9 @@ const ExtensionFrame = ({title, onCancel, children}) => {
   </Modal>;
 };
 
-export function LocalExtensionDevelopmentDialog ({locale, sessions, error, errorText, adding, onClose, onAdd, onCancelAdd, sourceBuild, onToggle, onRemove, kind, renderSettings}) {
+export function LocalExtensionDevelopmentDialog ({locale, sessions, error, errorDiagnostics = [], errorText, adding, onClose, onAdd, onCancelAdd, sourceBuild, onToggle, onRemove, kind, renderSettings}) {
   const DevelopmentView = sharedDevelopmentView(SecurityComponents);
-  if (kind !== 'addon' && DevelopmentView) return <BuildFeedbackContext.Provider value={{sessions, locale}}><DevelopmentView
+  if (kind !== 'addon' && DevelopmentView) return <BuildFeedbackContext.Provider value={{sessions, locale, error, errorDiagnostics}}><DevelopmentView
     capabilities={{localDevelopment: true, sourceBuild: sourceBuild === true}}
     sessions={sessions.map(session => ({...session, execution: 'sandboxed'}))}
     {...{locale, error, adding, onClose, onAdd, onCancelAdd, onToggle, onRemove}}
@@ -142,6 +144,7 @@ export function LocalExtensionDevelopmentDialog ({locale, sessions, error, error
         <div className={styles.developmentRows}>
           <p className="twextsec-intro">{text.intro}</p>
           {error && <p className="twextsec-failed" role="alert">{error}</p>}
+          <SourceBuildFeedback session={{buildError: error, buildDiagnostics: errorDiagnostics}} text={text} />
           {sessions.length === 0 ? <p>{text.empty}</p> : <ul className="twextsec-rows">
             {sessions.map(session => <DevelopmentRow key={session.token} {...{session, locale, text, errorText, onToggle, onRemove, renderSettings}} />)}
           </ul>}

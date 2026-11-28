@@ -206,7 +206,11 @@ export const connectLocalExtensionDevelopment = (vm, host, notify, onSessionsCha
         const build = await host.start(mode);
         if (!build) return;
         if (opening !== request) {
-          await host.stop(build.session);
+          if (!build.sourceFailure) await host.stop(build.session);
+          return;
+        }
+        if (build.sourceFailure) {
+          notify('LOCAL_EXTENSION_SOURCE_FAILED', sourceBuildDiagnostics(build.sourceFailure.diagnostics));
           return;
         }
         const newest = request.events.get(build.session);
@@ -241,11 +245,18 @@ export const connectLocalExtensionDevelopment = (vm, host, notify, onSessionsCha
       if (!session || session.busy || session.enabled === enabled) return;
       session.busy = true;
       session.error = null;
+      session.buildError = null;
+      session.buildDiagnostics = [];
       if (!enabled) pause(session, token);
       publishSessions();
       try {
         const build = await host.setEnabled(token, enabled);
         if (sessions.get(token) !== session || !enabled || !build || session.error) return;
+        if (build.sourceFailure) {
+          session.buildError = 'LOCAL_EXTENSION_SOURCE_FAILED';
+          session.buildDiagnostics = sourceBuildDiagnostics(build.sourceFailure.diagnostics);
+          return;
+        }
         session.controller = new AbortController();
         session.enabled = true;
         enqueue(session.resumeBuild ?? build);

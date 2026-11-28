@@ -123,7 +123,8 @@ const DesktopHOC = function (WrappedComponent) {
       this.state = {
         title: projectTitle,
         developmentSessions: [],
-        developmentError: null
+        developmentError: null,
+        developmentErrorDiagnostics: []
       };
       this.handleUpdateProjectTitle = this.handleUpdateProjectTitle.bind(this);
       this.handleRuntimeDisposed = this.handleRuntimeDisposed.bind(this);
@@ -148,7 +149,8 @@ const DesktopHOC = function (WrappedComponent) {
       if (EditorPreload.localExtensions) {
         const text = developmentText(this.props.locale);
         this.localExtensions = connectLocalExtensionDevelopment(this.props.vm, EditorPreload.localExtensions,
-          code => this.setState({developmentError: text[code] ?? text.LOCAL_EXTENSION_UNAVAILABLE}),
+          (code, diagnostics = []) => this.setState({developmentError: text[code] ?? text.LOCAL_EXTENSION_UNAVAILABLE,
+            developmentErrorDiagnostics: diagnostics}),
           developmentSessions => this.setState({developmentSessions}));
       }
       EditorPreload.setExportForPackager(() => this.props.vm.saveProjectSb3('arraybuffer')
@@ -273,11 +275,12 @@ const DesktopHOC = function (WrappedComponent) {
           locale,
           sessions: this.state.developmentSessions,
           error: this.state.developmentError,
+          errorDiagnostics: this.state.developmentErrorDiagnostics,
           errorText: code => development[code],
           sourceBuild: EditorPreload.localExtensions.sourceBuild,
           onCancelAdd: () => this.localExtensions?.cancelStart(),
           onAdd: mode => {
-            this.setState({developmentError: null});
+            this.setState({developmentError: null, developmentErrorDiagnostics: []});
             return this.localExtensions?.start(mode);
           },
           onToggle: (token, enabled) => this.localExtensions?.setEnabled(token, enabled),

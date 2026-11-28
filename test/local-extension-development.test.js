@@ -420,3 +420,46 @@ test('source rebuilds publish fresh measurements even when output bytes are unch
   assert.deepEqual(next.measurements, {inputBytes: 200});
   assert.equal(handlers.get('local-extension-authorize')(event, next.session, id, next.sha256), true);
 });
+
+test('initial and resumed source failures return bounded diagnostics without granting a lease', async t => {
+  const {root, publish, files} = await fixture(t);
+  await publish('valid output');
+  const compiled = new Map(await Promise.all([
+    ['fixture.js', files.bundle], ['extension-manifest.json', files.api], ['extension-development.json', files.marker]
+  ].map(async ([name, file]) => [name, await fs.readFile(file)])));
+  const safe = {code: 'PARSE_ERROR', file: 'src/index.ts', line: 2, column: 4};
+  const contents = new EventEmitter();
+  contents.mainFrame = {url: 'tw-editor://./plus-gui/gui.html'};
+  contents.send = () => assert.fail('A failed initial or resumed build must not publish an update');
+  const handlers = new Map();
+  let fail = true;
+  let generation = 1;
+  installLocalExtensionDevelopment({on() {}, handle: (name, handler) => handlers.set(name, handler)}, contents, {
+    chooseDirectory: async () => root, confirm: async () => true,
+    sourceBuilder: {
+      read: async () => ({id, digest: String(generation)}),
+      build: async () => {
+        if (!fail) return compiled;
+        throw Object.assign(new Error('private worker source and path'), {code: 'LOCAL_EXTENSION_SOURCE_FAILED',
+          diagnostics: [{...safe, message: 'private', source: 'private'}, {...safe, file: '/private/source.ts'},
+            {...safe, file: 'src/../secret.ts'}, {...safe, column: 10000000}, {...safe, code: {toString: () => 'PARSE_ERROR'}}]});
+      }
+    }
+  });
+  t.after(() => contents.emit('destroyed'));
+  const event = {sender: contents, senderFrame: contents.mainFrame};
+  const invoke = (name, ...args) => handlers.get('local-extension-' + name)(event, ...args);
+  const expected = {sourceFailure: {code: 'LOCAL_EXTENSION_SOURCE_FAILED', diagnostics: [safe]}};
+  assert.deepEqual(JSON.parse(JSON.stringify(await invoke('start', 'source'))), expected);
+  assert.equal(invoke('authorize', 'missing', id, sha256('valid output')), false);
+  fail = false;
+  const first = await invoke('start', 'source');
+  await invoke('set-enabled', first.session, false);
+  generation++;
+  fail = true;
+  assert.deepEqual(JSON.parse(JSON.stringify(await invoke('set-enabled', first.session, true))), expected);
+  assert.equal(invoke('authorize', first.session, id, first.sha256), false);
+  fail = false;
+  assert.equal((await invoke('set-enabled', first.session, true)).session, first.session);
+  assert.equal(invoke('authorize', first.session, id, first.sha256), true);
+});
