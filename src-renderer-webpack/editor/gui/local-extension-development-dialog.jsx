@@ -4,8 +4,10 @@ import {parseExtensionMetadata} from '@kubohiroya/turbowarp-extension-security-d
 import * as SecurityComponents from '@kubohiroya/turbowarp-extension-security-dialog/react';
 import reviewStyles from '@kubohiroya/turbowarp-extension-security-dialog/project-review.css';
 import styles from './desktop-settings-menu.css';
+import {formatBuildBytes} from './source-build-feedback.mjs';
 
 const {ExtensionRow} = SecurityComponents;
+const BuildFeedbackContext = React.createContext(null);
 const sharedDevelopmentView = components => typeof components.ExtensionDevelopment === 'function' ?
   components.ExtensionDevelopment : null;
 
@@ -15,6 +17,11 @@ const messages = locale => locale.startsWith('ja') ? {
   folder: '開発フォルダ', add: '開発フォルダを追加…', remove: '一覧から外す', close: '閉じる',
   addSource: 'TypeScript ソースを自動ビルドするフォルダを追加…',
   sourceMode: 'Desktop でソースを自動ビルド', cancelAdd: '追加をキャンセル',
+  buildDiagnostic: 'ソースのビルドエラー',
+  measurements: '前回の正常ビルドの計測値',
+  measurementLabels: {payloadBytes: '共有ビルドツール（拡張間で共有）', additionalRuntimeDownloadBytes: '追加実行環境の取得',
+    inputBytes: '入力', outputBytes: '出力', cacheBytes: 'ビルドのキャッシュ', temporaryDiskBytes: 'ビルドの一時ファイル',
+    sampledPeakResidentBytes: '観測した最大メモリー使用量', elapsedMs: 'ビルド時間'},
   empty: '開発フォルダが登録されていません。',
   applied: '適用中のビルド', runtimeError: '拡張ブロックの実行エラー', waiting: '整合性を確認できる完成ビルドを待っています。'
 } : {
@@ -23,6 +30,11 @@ const messages = locale => locale.startsWith('ja') ? {
   folder: 'Development folder', add: 'Add Development Folder…', remove: 'Remove from list', close: 'Close',
   addSource: 'Add Folder and Build TypeScript Automatically…',
   sourceMode: 'Desktop builds source automatically', cancelAdd: 'Cancel Adding Folder',
+  buildDiagnostic: 'Source build error',
+  measurements: 'Last successful build measurements',
+  measurementLabels: {payloadBytes: 'Shared build tools (shared across extensions)', additionalRuntimeDownloadBytes: 'Additional runtime download',
+    inputBytes: 'Input', outputBytes: 'Output', cacheBytes: 'Build cache', temporaryDiskBytes: 'Build temporary files',
+    sampledPeakResidentBytes: 'Largest observed memory use', elapsedMs: 'Build time'},
   empty: 'No development folders are registered.',
   applied: 'Active build', runtimeError: 'Extension block runtime error', waiting: 'Waiting for a complete and verified build.'
 };
@@ -40,6 +52,30 @@ const addonMessages = locale => locale.startsWith('ja') ? {
   applied: 'Active build',
   formats: {turbowarp: 'TurboWarp format', plus: 'Plus Editor add-on package'}
 };
+
+function SourceBuildFeedback ({session, text}) {
+  if (!(session.buildError && session.buildDiagnostics?.length) && !(session.mode === 'source' && session.measurements)) return null;
+  return <div className={styles.developmentPath}>
+    {session.buildError && session.buildDiagnostics?.length > 0 && <div>
+      <p>{text.buildDiagnostic}</p>
+      <ul aria-label={text.buildDiagnostic}>
+        {session.buildDiagnostics.map(({code, file, line, column}, index) => <li key={index}>
+          <code>{`${file}:${line}:${column} (${code})`}</code>
+        </li>)}
+      </ul>
+    </div>}
+    {session.mode === 'source' && session.measurements && <details>
+      <summary>{text.measurements}</summary>
+      <dl>
+        {Object.entries(text.measurementLabels).filter(([name]) => session.measurements[name] !== undefined).map(([name, label]) =>
+          <React.Fragment key={name}>
+            <dt>{label}</dt>
+            <dd>{name === 'elapsedMs' ? `${session.measurements[name]} ms` : formatBuildBytes(session.measurements[name])}</dd>
+          </React.Fragment>)}
+      </dl>
+    </details>}
+  </div>;
+}
 
 function DevelopmentRow ({session, locale, text, errorText, onToggle, onRemove, renderSettings}) {
   const {name, description, descriptions, author, license, version} = session.metadata ?? parseExtensionMetadata(session.sourceHeader);
@@ -66,6 +102,7 @@ function DevelopmentRow ({session, locale, text, errorText, onToggle, onRemove, 
     {diagnostic && <p className="twextsec-failed" role="status">
       {text.runtimeError} <code>{`${diagnostic.file}:${diagnostic.line}:${diagnostic.column}`}</code>
     </p>}
+    <SourceBuildFeedback {...{session, text}} />
     {renderSettings?.(session)}
     <div className="twextsec-actions">
       <button type="button" onClick={() => onRemove(session.token)} disabled={session.busy || session.removing}>{text.remove}</button>
@@ -73,19 +110,31 @@ function DevelopmentRow ({session, locale, text, errorText, onToggle, onRemove, 
   </ExtensionRow>;
 }
 
-const ExtensionFrame = ({title, onCancel, children}) => <Modal contentLabel={title}
-  className={reviewStyles.frame} onRequestClose={onCancel}>
-  <div className={`${reviewStyles.body} ${styles.developmentBody}`}>{children}</div>
-</Modal>;
+const ExtensionFrame = ({title, onCancel, children}) => {
+  const feedback = React.useContext(BuildFeedbackContext);
+  const sessions = feedback?.sessions.filter(session => session.mode === 'source' &&
+    (session.measurements || (session.buildError && session.buildDiagnostics?.length))) ?? [];
+  const text = messages(feedback?.locale ?? 'en');
+  return <Modal contentLabel={title} className={reviewStyles.frame} onRequestClose={onCancel}>
+    <div className={`${reviewStyles.body} ${styles.developmentBody} ${sessions.length ? styles.developmentFeedbackBody : ''}`}>
+      {children}
+      {sessions.map(session => <section key={session.token} data-feedback-session={session.token}>
+        <h3>{session.id}</h3>
+        <p>{text.folder}: <code>{session.directory}</code></p>
+        <SourceBuildFeedback {...{session, text}} />
+      </section>)}
+    </div>
+  </Modal>;
+};
 
 export function LocalExtensionDevelopmentDialog ({locale, sessions, error, errorText, adding, onClose, onAdd, onCancelAdd, sourceBuild, onToggle, onRemove, kind, renderSettings}) {
   const DevelopmentView = sharedDevelopmentView(SecurityComponents);
-  if (kind !== 'addon' && DevelopmentView) return <DevelopmentView
+  if (kind !== 'addon' && DevelopmentView) return <BuildFeedbackContext.Provider value={{sessions, locale}}><DevelopmentView
     capabilities={{localDevelopment: true, sourceBuild: sourceBuild === true}}
     sessions={sessions.map(session => ({...session, execution: 'sandboxed'}))}
     {...{locale, error, adding, onClose, onAdd, onCancelAdd, onToggle, onRemove}}
     DialogFrame={ExtensionFrame}
-  />;
+  /></BuildFeedbackContext.Provider>;
   const text = {...messages(locale), ...(kind === 'addon' && addonMessages(locale))};
   return <Modal contentLabel={text.title} className={reviewStyles.frame} onRequestClose={onClose}>
     <div className={`${reviewStyles.body} ${styles.developmentBody}`}>
