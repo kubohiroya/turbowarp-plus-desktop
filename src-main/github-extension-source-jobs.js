@@ -130,7 +130,10 @@ function installGitHubExtensionSourceJobs (ipc, webContents, {builder, enabled =
         if (current !== job || job.controller.signal.aborted) throw cancelled();
         const code = ['LOCAL_EXTENSION_SOURCE_LIMIT', 'LOCAL_EXTENSION_SOURCE_TIMEOUT',
           'LOCAL_EXTENSION_SOURCE_BUSY', 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE'].includes(error.code) ? error.code : 'GITHUB_EXTENSION_SOURCE_BUILD_FAILED';
-        return failed(job, code, validateDiagnostics(error.diagnostics));
+        const diagnostics = validateDiagnostics(error.diagnostics).filter(item =>
+          typeof item.code === 'string' && item.file.length <= 512 &&
+          item.line <= 9999999 && item.column <= 9999999);
+        return failed(job, code, diagnostics);
       }
     })();
     return job.pending;

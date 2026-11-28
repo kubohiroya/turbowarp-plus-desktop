@@ -131,7 +131,10 @@ test('changed commits, unexpected inputs, malformed builds and raw compiler deta
   const {invoke} = setup(t, {resolveGitHubSnapshot: async () => snapshot(), buildResult: async () => {
     throw Object.assign(new Error('/private/token source snippet'), {diagnostics: [
       {code: 'PARSE_ERROR', file: 'src/index.ts', line: 2, column: 3, frame: 'private'},
-      {code: 'PARSE_ERROR', file: '/private/source.ts', line: 2, column: 3}
+      {code: 'PARSE_ERROR', file: '/private/source.ts', line: 2, column: 3},
+      {code: 'PARSE_ERROR', file: 'src/' + 'x'.repeat(512) + '.ts', line: 2, column: 3},
+      {code: 'PARSE_ERROR', file: 'src/index.ts', line: 10000000, column: 3},
+      {code: 'PARSE_ERROR', file: 'src/index.ts', line: 2, column: 10000000}
     ]});
   }});
   const prepared = await invoke('prepare', {repository});
@@ -148,6 +151,16 @@ test('changed commits, unexpected inputs, malformed builds and raw compiler deta
   }});
   const pending = await malformed.invoke('prepare', {repository});
   assert.equal((await malformed.invoke('build', pending.job)).status, 'failed');
+  for (const source of [{...origin, commit: 'b'.repeat(40)}, {...origin, repository: 'different/repository'},
+    {...origin, token: 'private'}]) {
+    const forged = setup(t, {resolveGitHubSnapshot: async () => snapshot(), buildResult: async () => ({
+      ...output(), receipt: {source}
+    })});
+    const prepared = await forged.invoke('prepare', {repository});
+    assert.equal((await forged.invoke('build', prepared.job)).status, 'failed');
+    assert.throws(() => forged.invoke('result', prepared.job), unavailable);
+    await forged.invoke('cancel');
+  }
 });
 
 test('cancelling fetch or build releases the lease and stale work cannot replace a new job', async t => {
