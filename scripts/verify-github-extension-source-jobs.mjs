@@ -42,7 +42,8 @@ try {
   await invoke('cancel', prepared.job);
   assert.throws(() => invoke('result', prepared.job), {code: 'GITHUB_EXTENSION_SOURCE_UNAVAILABLE'});
   const evidence = {at: new Date().toISOString(), desktopCodeRevision: process.env.TW_PLUS_VERIFICATION_REVISION ?? 'local',
-    platform: process.platform, arch: process.arch, source: result.source,
+    platform: process.platform, arch: process.arch,
+    runtime: {node: process.versions.node, electron: process.versions.electron ?? null}, source: result.source,
     toolchain: toolchain.version, receipt: result.receipt, measurements: result.measurements,
     preparedWithoutCompilation: true, sharedArtifactLockAccepted: true, cancelledResultUnavailable: true, matchesPR82Outputs: true,
     validationScope: 'Real public GitHub broker and isolated compiler with a previously built Electron 43.8.4 Node-mode runtime; in-process test IPC transport, no product renderer or new DMG tested.'};
