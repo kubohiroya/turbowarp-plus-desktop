@@ -178,3 +178,92 @@ test('the shared dialog frame keeps feedback associated with each source session
     assert.deepEqual(sharedProps.sessions.map(session => session.execution), ['sandboxed', 'sandboxed', 'sandboxed']);
   }
 });
+
+test('initial and resumed failures display coordinates without applying a build or losing prior measurements', async () => {
+  const listeners = {};
+  const updates = [];
+  const notifications = [];
+  let applied = 0;
+  const authoring = {inspect: async () => ({extensions: []}),
+    onProjectReplacement: () => () => {}, onDispose: () => () => {},
+    applyDevelopmentBuild: async () => { applied++; }};
+  const diagnostic = {code: 'PARSE_ERROR', file: 'src/index.ts', line: 2, column: 4};
+  const failed = {sourceFailure: {code: 'LOCAL_EXTENSION_SOURCE_FAILED', diagnostics: [diagnostic]}};
+  const initial = {session: 'lease', id: 'fixture', directory: '/chosen', mode: 'source',
+    sha256: 'first', bytes: Buffer.from('// fixture'), measurements: {inputBytes: 100}};
+  let startResult = failed;
+  let resumeResult = failed;
+  const host = {start: async () => startResult, stop: async () => {},
+    setEnabled: async (_token, enabled) => enabled ? resumeResult : null,
+    ...Object.fromEntries(['Build', 'Artifacts', 'Stopped'].map(name => ['on' + name, callback => {
+      listeners[name] = callback; return () => {};
+    }]))};
+  const {connectLocalExtensionDevelopment} = load('local-extension-development.js', {
+    './local-extension-authoring.js': {getExtensionAuthoringHost: () => authoring},
+    './source-build-feedback.mjs': await feedback()
+  });
+  const connection = connectLocalExtensionDevelopment({extensionManager: {}}, host,
+    (...args) => notifications.push(args), sessions => updates.push(sessions));
+  await connection.start('source');
+  assert.deepEqual(notifications, [['LOCAL_EXTENSION_SOURCE_FAILED', [diagnostic]]]);
+  assert.equal(applied, 0);
+  assert.equal(updates.length, 0);
+  startResult = initial;
+  await connection.start('source');
+  await flush();
+  assert.equal(applied, 1);
+  await connection.setEnabled('lease', false);
+  await connection.setEnabled('lease', true);
+  const current = () => updates.at(-1)[0];
+  assert.equal(current().enabled, false);
+  assert.deepEqual(current().buildDiagnostics, [diagnostic]);
+  assert.deepEqual(current().measurements, initial.measurements);
+  assert.equal(current().appliedDigest, 'first');
+  assert.equal(applied, 1);
+  resumeResult = {...initial, measurements: {inputBytes: 120}};
+  await connection.setEnabled('lease', true);
+  await flush();
+  assert.equal(current().enabled, true);
+  assert.deepEqual(current().buildDiagnostics, []);
+  assert.deepEqual(current().measurements, {inputBytes: 120});
+  assert.equal(applied, 1);
+  let finish;
+  host.start = () => new Promise(resolve => { finish = resolve; });
+  host.cancelStart = async () => {};
+  host.stop = async () => assert.fail('A cancelled failed addition must not stop existing sessions');
+  const cancelled = connection.start('source');
+  connection.cancelStart();
+  finish(failed);
+  await cancelled;
+  assert.equal(notifications.length, 1);
+  assert.equal(current().enabled, true);
+  host.stop = async () => {};
+  connection.dispose();
+});
+
+test('initial failure coordinates render without a session in legacy and shared dialogs', async () => {
+  const React = require('react');
+  const {renderToStaticMarkup} = require('react-dom/server');
+  for (const shared of [false, true]) {
+    const {LocalExtensionDevelopmentDialog} = load('local-extension-development-dialog.jsx', {
+      react: React,
+      'scratch-gui/src/components/modal/modal.jsx': ({children}) => React.createElement('section', null, children),
+      '@kubohiroya/turbowarp-extension-security-dialog': {parseExtensionMetadata: () => ({})},
+      '@kubohiroya/turbowarp-extension-security-dialog/react': shared ? {
+        ExtensionDevelopment: props => React.createElement(props.DialogFrame, {title: 'shared'}, props.error)
+      } : {},
+      '@kubohiroya/turbowarp-extension-security-dialog/project-review.css': {},
+      './desktop-settings-menu.css': {}, './source-build-feedback.mjs': await feedback()
+    });
+    for (const locale of ['ja', 'en']) {
+      const props = {locale, sessions: [], error: 'LOCAL_EXTENSION_SOURCE_FAILED',
+        errorDiagnostics: [{code: 'PARSE_ERROR', file: 'src/index.ts', line: 2, column: 4}]};
+      const markup = renderToStaticMarkup(React.createElement(LocalExtensionDevelopmentDialog, props));
+      assert.equal((markup.match(/src\/index.ts:2:4 \(PARSE_ERROR\)/g) ?? []).length, 1);
+      assert.ok(!markup.includes('data-feedback-session='));
+      assert.ok(!markup.includes('Last successful build measurements'));
+      const cleared = renderToStaticMarkup(React.createElement(LocalExtensionDevelopmentDialog, {...props, error: null}));
+      assert.ok(!cleared.includes('src/index.ts'));
+    }
+  }
+});

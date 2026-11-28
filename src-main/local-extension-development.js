@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const {createHash, randomUUID} = require('node:crypto');
 const {SourceMap} = require('node:module');
 const path = require('node:path');
+const {validateDiagnostics} = require('./standard-extension-source-build');
 
 const descriptorName = 'extension-development.json';
 const digest = /^[0-9a-f]{64}$/u;
@@ -128,6 +129,13 @@ const sourceErrors = new Set([
   'LOCAL_EXTENSION_SOURCE_CHANGED'
 ]);
 const sourceError = error => sourceErrors.has(error.code) ? error.code : 'LOCAL_EXTENSION_SOURCE_FAILED';
+const sourceFailureResult = error => {
+  if (error.code !== 'LOCAL_EXTENSION_SOURCE_FAILED') return null;
+  const diagnostics = validateDiagnostics(error.diagnostics).filter(item =>
+    typeof item.code === 'string' && item.file.length <= 512 && coordinate(item.line) && coordinate(item.column));
+  // Return cloneable fields explicitly instead of attaching worker details to an Error.
+  return diagnostics.length ? {sourceFailure: {code: error.code, diagnostics}} : null;
+};
 
 const readDevelopmentBuild = async target => (await readSnapshot(target)).build;
 const matchBuild = (snapshot, sha256, sourceMapSHA256) =>
@@ -278,6 +286,8 @@ function installLocalExtensionDevelopment (ipc, webContents, {chooseDirectory, c
     } catch (error) {
       if (opening !== ticket) return null;
       if (['LOCAL_EXTENSION_BOUNDARY', 'LOCAL_EXTENSION_ALREADY_WATCHING', 'LOCAL_EXTENSION_INCOMPATIBLE'].includes(error.code)) throw error;
+      const feedback = mode === 'source' && sourceFailureResult(error);
+      if (feedback) return feedback;
       throw failure(mode === 'source' ? sourceError(error) : 'LOCAL_EXTENSION_BUILD_REQUIRED');
     } finally {
       if (opening === ticket) opening = null;
@@ -334,6 +344,8 @@ function installLocalExtensionDevelopment (ipc, webContents, {chooseDirectory, c
     } catch (error) {
       if (!isCurrent(current, generation)) return null;
       if (['LOCAL_EXTENSION_BOUNDARY', 'LOCAL_EXTENSION_INCOMPATIBLE'].includes(error.code)) throw error;
+      const feedback = current.mode === 'source' && sourceFailureResult(error);
+      if (feedback) return feedback;
       throw failure(current.mode === 'source' ? sourceError(error) : 'LOCAL_EXTENSION_BUILD_REQUIRED');
     }
     if (!isCurrent(current, generation)) return null;

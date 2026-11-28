@@ -1,0 +1,59 @@
+{
+  "base": "b583122078dadb11c71c9f77d594258d23e8dbdf",
+  "issue": "kubohiroya/turbowarp-plus-desktop#67",
+  "node": "26.7.0",
+  "unitTests": {
+    "passed": 16,
+    "failed": 0,
+    "skipped": 0
+  },
+  "hocBabelCompilation": "passed",
+  "actualPublishedSdkVersions": [
+    "0.14.0",
+    "0.15.0",
+    "0.15.1"
+  ],
+  "browser": "159.0.8154.6",
+  "browserSecurityDisabled": false,
+  "checks": {
+    "staticMarkup": 6,
+    "browser": 12,
+    "initialFailureStatic": 6,
+    "initialFailureBrowser": 12
+  },
+  "locales": [
+    "ja",
+    "en"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 640,
+      "height": 480
+    }
+  ],
+  "checksInclude": [
+    "initial source failure without a session",
+    "diagnostic coordinate replacement and clearing",
+    "initial cancellation preserves existing sessions",
+    "resume failure keeps prior measurements and authority revoked",
+    "legacy and shared UI retain frame identity",
+    "existing session measurements and diagnostics regression"
+  ],
+  "modalAndCssModulesUseFixtures": true,
+  "realIpcTransportTested": false,
+  "productRendererOrDmgTested": false,
+  "normalNode24MatrixAdded": false,
+  "dependencyAndEditorPinsUnchanged": true,
+  "verifiedSourceSHA256": {
+    "src-main/local-extension-development.js": "9ab92fad39e19427650515e51d2e0263518101161daa990ab7e3ca129b25c449",
+    "src-renderer-webpack/editor/gui/local-extension-development.js": "b22d13e9aa660bbf2cb6d8eddd084a12cdc068a0d5106f885b265cebd0969c53",
+    "src-renderer-webpack/editor/gui/local-extension-development-dialog.jsx": "724cefb26d3e7357459b0ce782b39eb760fbab098aef8b918b159b7963c5d1d1",
+    "src-renderer-webpack/editor/gui/desktop-hoc.jsx": "891d18fbd4ac8a3c0043cca7c0d77ee2b3c17ddbd4fa1f83e018a362fcd153c0",
+    "test/local-extension-development.test.js": "21b77c066a4a374f9eeeb10266bc02dca9c7bcc1b07af830d77f1154d6361841",
+    "test/local-extension-feedback.test.js": "8d5cfff1ebfd7395d9ffb15977ccf0e2da96f077673e62e6edee38b2b8097931"
+  }
+}

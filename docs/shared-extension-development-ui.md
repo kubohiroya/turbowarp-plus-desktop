@@ -38,4 +38,6 @@ node --test --test-timeout=45000 test/extension-development.browser.ts
 
 frameへの状態はReact contextで渡し、component identityを維持する。計測値更新でModalの再作成や展開状態の喪失を起こさず、表示が縦に長い場合はスクロールできる。artifact／addonの既存経路とEditor/SDKの固定値は保持する。将来共有UIへ同じ表示を統合するときは、重複表示を避ける接続を改めて検証する。
 
+初回追加でまだsessionがない場合の構文エラーも、既存DialogFrameでエラー説明に続けて相対座標を表示する。再開失敗は停止中sessionの補足欄へ表示する。初回追加のerrorを消したときは、古い診断が状態に残っていても表示しない。新しいIPCや共有SDKの変更は追加しない。
+
 Node 26の対象13件と、公開0.14.0／0.15.0／0.15.1による日英6ケース・headless browser12ケースは成功した。[互換性証跡](evidence/source-build-feedback-main-compatibility.json)を参照。画面付きElectron、実OSのフォルダ選択、製品renderer全体の受け入れをこのfixture検証で代替しない。
