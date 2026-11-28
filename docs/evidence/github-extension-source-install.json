@@ -1,0 +1,296 @@
+{
+  "dateJST": "2026-11-29",
+  "base": "1661b6204adfe39ca873829c038d82772e3282d1",
+  "branch": "feat/extensions/github-source-install-ui",
+  "node": "26.7.0",
+  "dependencies": {
+    "loader": "0.17.0",
+    "securityDialog": "0.15.1",
+    "react": "16.14.0",
+    "jszip": "3.12.0"
+  },
+  "targetedTests": {
+    "passed": 32,
+    "failed": 0,
+    "skipped": 0,
+    "files": [
+      "test/github-extension-source-jobs.test.js",
+      "test/github-extension-source-install.test.js",
+      "test/local-extension-development.test.js",
+      "test/local-extension-feedback.test.js"
+    ],
+    "finalBrokerAssertions": {
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0,
+      "covers": [
+        "begin and prepare deny invalid sender and inputs",
+        "disabled capabilities",
+        "owned ID cancellation during fetch"
+      ]
+    }
+  },
+  "loaderIntegration": {
+    "node": "26.7.0",
+    "loader": "0.17.0",
+    "reports": [
+      {
+        "name": "ordinary Loader addition",
+        "passed": true,
+        "sb3BytesAndCommitPreserved": true,
+        "sha256": "9e3f760e0106a4c1cb17956c58833e939a87af8668a69f86548e11cd7e5a13c6",
+        "authorizations": 1
+      },
+      {
+        "name": "Loader execution denial",
+        "passed": true,
+        "originalProjectPreserved": true,
+        "authorizations": 1
+      },
+      {
+        "name": "cancel during Loader permission review",
+        "passed": true,
+        "originalProjectPreserved": true,
+        "authorizations": 1
+      },
+      {
+        "name": "Loader rollback after VM failure",
+        "passed": true,
+        "originalProjectPreserved": true,
+        "authorizations": 1
+      },
+      {
+        "name": "public GitHub source through native compiler and Loader",
+        "passed": true,
+        "sb3BytesAndCommitPreserved": true,
+        "sha256": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6",
+        "authorizations": 1
+      }
+    ],
+    "vmIsFixture": true,
+    "ipcTransportIsFixture": true,
+    "productRendererOrGuiTested": false
+  },
+  "browser": {
+    "node": "26.7.0",
+    "browser": "159.0.8154.6",
+    "browserSecurityDisabled": false,
+    "loader": "0.17.0",
+    "securityDialog": "0.15.1",
+    "vmAndIpcAreFixtures": true,
+    "modalAndCssModulesUseFixtures": true,
+    "rows": [
+      {
+        "locale": "ja",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "scene": "allow",
+        "passed": true
+      },
+      {
+        "locale": "ja",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "scene": "deny",
+        "passed": true
+      },
+      {
+        "locale": "ja",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "scene": "rollback",
+        "passed": true
+      },
+      {
+        "locale": "ja",
+        "viewport": {
+          "width": 640,
+          "height": 480
+        },
+        "scene": "allow",
+        "passed": true
+      },
+      {
+        "locale": "ja",
+        "viewport": {
+          "width": 640,
+          "height": 480
+        },
+        "scene": "deny",
+        "passed": true
+      },
+      {
+        "locale": "ja",
+        "viewport": {
+          "width": 640,
+          "height": 480
+        },
+        "scene": "rollback",
+        "passed": true
+      },
+      {
+        "locale": "ja",
+        "viewport": {
+          "width": 640,
+          "height": 480
+        },
+        "scene": "fetch",
+        "passed": true
+      },
+      {
+        "locale": "ja",
+        "viewport": {
+          "width": 640,
+          "height": 480
+        },
+        "scene": "expiry",
+        "passed": true
+      },
+      {
+        "locale": "ja",
+        "viewport": {
+          "width": 640,
+          "height": 480
+        },
+        "scene": "recovery",
+        "passed": true
+      },
+      {
+        "locale": "en",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "scene": "allow",
+        "passed": true
+      },
+      {
+        "locale": "en",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "scene": "deny",
+        "passed": true
+      },
+      {
+        "locale": "en",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "scene": "rollback",
+        "passed": true
+      },
+      {
+        "locale": "en",
+        "viewport": {
+          "width": 640,
+          "height": 480
+        },
+        "scene": "allow",
+        "passed": true
+      },
+      {
+        "locale": "en",
+        "viewport": {
+          "width": 640,
+          "height": 480
+        },
+        "scene": "deny",
+        "passed": true
+      },
+      {
+        "locale": "en",
+        "viewport": {
+          "width": 640,
+          "height": 480
+        },
+        "scene": "rollback",
+        "passed": true
+      },
+      {
+        "locale": "en",
+        "viewport": {
+          "width": 640,
+          "height": 480
+        },
+        "scene": "fetch",
+        "passed": true
+      },
+      {
+        "locale": "en",
+        "viewport": {
+          "width": 640,
+          "height": 480
+        },
+        "scene": "expiry",
+        "passed": true
+      },
+      {
+        "locale": "en",
+        "viewport": {
+          "width": 640,
+          "height": 480
+        },
+        "scene": "recovery",
+        "passed": true
+      }
+    ]
+  },
+  "nativeSource": {
+    "template": "0.13.2",
+    "commit": "13ff059a303963e583ca1d7a7f06ca158d05ae71",
+    "toolchain": "0.31.3",
+    "jsSHA256": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6",
+    "matchesPriorPR82": true,
+    "guiStarted": false
+  },
+  "compile": {
+    "babel": [
+      "desktop-hoc.jsx",
+      "plus-gui-host.jsx",
+      "github-extension-source-dialog.jsx"
+    ],
+    "nodeSyntax": [
+      "src-main/github-extension-source-jobs.js",
+      "src-preload/editor.js",
+      "scripts/verify-github-source-install.mjs"
+    ],
+    "diffCheck": true
+  },
+  "limitations": [
+    "VM and IPC are fixtures; real Electron IPC and the pinned product renderer are not verified",
+    "Browser uses fixture Modal and CSS Modules; CSS indentation alone was normalized after its run",
+    "Only JS bytes, digest and immutable commit URL are persisted by Loader 0.17.0; complete build receipt persistence remains open",
+    "Distribution CI is not run until publication is approved",
+    "Other OS and architecture source builds, on-demand tooling and cache management remain open"
+  ],
+  "resolvedHarnessFailures": [
+    "The initial version lookup used a package.json subpath not exported by Loader; resolved package entry is now used",
+    "Browser authorization fixture was corrected to follow existing host handling of shared UI decisions for sandboxed additions; product permission handling was unchanged"
+  ],
+  "sourceSHA256": {
+    "src-main/github-extension-source-jobs.js": "3b1bc76a4635381e80b86630b180be418f6e0a26af0cf2d0fdf574c83ebff218",
+    "src-preload/editor.js": "19010143b9c44478fca8f7721499ad3af6abaa7073af764d59945e49521dfb0c",
+    "src-renderer-webpack/editor/gui/github-extension-source-install.js": "530f765796c18ad6293adc9da770ac14502fbb16c1cca2b5fcdb48160cf63243",
+    "src-renderer-webpack/editor/gui/github-extension-source-dialog.jsx": "467a0c6ef778d936b2998798aa6fdd3af802d1d80f9948f4628a54fc401bf4f8",
+    "src-renderer-webpack/editor/gui/desktop-hoc.jsx": "d9860343b9081032db0268d43749c9a406d1e1e08c31f0e98e36b0d43b95dd19",
+    "src-renderer-webpack/editor/gui/plus-gui-host.jsx": "2ada2dc132916ad282184c4d1a59aa21dcee5e5ea51a8b66a7d2b7c1e0f2fb32",
+    "src-renderer-webpack/editor/gui/desktop-settings-menu.css": "e5b50ca5d011c8d9e02061386d63c58b77f072dc7e51b5bb7cb9d27ace7970aa",
+    "scripts/verify-github-source-install.mjs": "428f7e8b7e7704c864cd66f71520b28dc3df2c1aeaa16233ad5bc4604a3da08b",
+    "test/github-extension-source-install.test.js": "194d431a1cb7e1ff05b81f44cea7f6b087f9f9b13233d822946818677be534a7",
+    "test/github-extension-source-jobs.test.js": "4e7da1ba0b67bc1e927b175ee2cfecdd4d4383328020093c1b01199d0b3d7380",
+    ".github/workflows/development-artifacts.yml": "807d35dda4ccd81404b999807c08b98691f2d735d97eb1005a5ebbfbfa7aa36e",
+    "package.json": "23f279e924ebde03bce91601641a9d23e78cb8053d0479aa2fd02836e3098827",
+    "package-lock.json": "34eb0b3f8c2614061ede04caee72891a368c19545f8592430ead12720a53ec60",
+    "config/plus-renderer.json": "d89297417f2e8a96c8e5e2098517b34a3b4776b987e604df2decd32158b2b8d5",
+    "config/feature-flags.js": "c43f57f023b4e2d072936f030249fcf0580cd2395d3d373fdea4d57a5a1aa04c"
+  }
+}

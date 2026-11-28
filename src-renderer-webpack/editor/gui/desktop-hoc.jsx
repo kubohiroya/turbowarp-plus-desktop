@@ -24,6 +24,7 @@ import {setStrings} from '../prompt/prompt.js';
 import {startEditorAddonRuntime} from './editor-addon-startup.js';
 import {DesktopSettingsMenuContext} from './desktop-settings-menu-context.js';
 import {connectLocalExtensionDevelopment} from './local-extension-development.js';
+import {connectGitHubExtensionSourceInstall} from './github-extension-source-install.js';
 
 // The locale provider remounts DesktopHOC within the same editor window.
 let mountedOnce = false;
@@ -124,7 +125,8 @@ const DesktopHOC = function (WrappedComponent) {
         title: projectTitle,
         developmentSessions: [],
         developmentError: null,
-        developmentErrorDiagnostics: []
+        developmentErrorDiagnostics: [],
+        githubSource: {phase: 'idle'}
       };
       this.handleUpdateProjectTitle = this.handleUpdateProjectTitle.bind(this);
       this.handleRuntimeDisposed = this.handleRuntimeDisposed.bind(this);
@@ -145,6 +147,11 @@ const DesktopHOC = function (WrappedComponent) {
       }
     }
     componentDidMount () {
+      if (EditorPreload.githubExtensionSource?.begin) {
+        this.githubSource = connectGitHubExtensionSourceInstall(this.props.vm, EditorPreload.githubExtensionSource,
+          githubSource => this.setState({githubSource}), {onRecoveryRequired: error => this.props.onShowErrorModal(error)});
+        this.setState({githubSource: {phase: 'idle'}});
+      }
       const addonsReady = startEditorAddonRuntime(this.props.vm, EditorPreload.localEditorAddons);
       if (EditorPreload.localExtensions) {
         const text = developmentText(this.props.locale);
@@ -230,6 +237,7 @@ const DesktopHOC = function (WrappedComponent) {
       }
     }
     componentWillUnmount () {
+      this.githubSource?.dispose();
       this.localExtensions?.dispose();
       this.props.vm.runtime.off('RUNTIME_DISPOSED', this.handleRuntimeDisposed);
     }
@@ -271,6 +279,7 @@ const DesktopHOC = function (WrappedComponent) {
       const menu = EditorPreload.localExtensions ? {
         label: development.menu,
         foldersLabel: development.folders,
+        githubSource: this.githubSource ? {connection: this.githubSource, state: this.state.githubSource} : null,
         development: {
           locale,
           sessions: this.state.developmentSessions,

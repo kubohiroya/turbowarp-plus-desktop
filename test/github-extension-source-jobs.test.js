@@ -62,19 +62,21 @@ test('only the fixed Editor top frame can use enabled GitHub capabilities and bo
   assert.equal(event.returnValue, true);
   for (const impostor of [{...event, sender: {}}, {...event, senderFrame: {...contents.mainFrame}},
     {...event, senderFrame: {url: 'https://github.com/fixture'}}]) {
-    assert.throws(() => handlers.get('github-extension-source-prepare')(impostor, {repository}), unavailable);
+    for (const name of ['prepare', 'begin']) {
+      assert.throws(() => handlers.get('github-extension-source-' + name)(impostor, {repository}), unavailable);
+    }
   }
   for (const request of [{repository, token: 'private'}, {repository, path: '/private'}, {repository, command: 'npm'},
     {repository: 'https://github.com/' + repository}, {repository: '../private'}, {repository, ref: 'bad\nref'},
     {repository, ref: 'x'.repeat(129)}, {repository, expectedCommit: 'tag'}, null]) {
-    await assert.rejects(invoke('prepare', request), unavailable);
+    for (const name of ['prepare', 'begin']) await assert.rejects(invoke(name, request), unavailable);
   }
   assert.equal(fetches, 0);
   for (const options of [{enabled: false}, {builder: null}]) {
     const disabled = setup(t, builder, options);
     disabled.events.get('github-extension-source-enabled')(disabled.event);
     assert.equal(disabled.event.returnValue, false);
-    assert.throws(() => disabled.invoke('prepare', {repository}), unavailable);
+    for (const name of ['prepare', 'begin']) assert.throws(() => disabled.invoke(name, {repository}), unavailable);
   }
 });
 
@@ -212,4 +214,25 @@ test('global capacity, navigation, renderer death and expiry bound retained jobs
   await delay(30);
   assert.throws(() => expired.invoke('status', prepared.job), unavailable);
   assert.throws(() => third.invoke('status', next.job), unavailable);
+});
+
+test('begin returns an owned job before fetch finishes and revokes background work on navigation', async t => {
+  let complete;
+  let signal;
+  const gate = new Promise(resolve => { complete = resolve; });
+  const {invoke, contents} = setup(t, {
+    resolveGitHubSnapshot: async (_repository, options) => { signal = options.signal; await gate; return snapshot(); },
+    buildResult: async () => assert.fail('Beginning a job must not compile')
+  });
+  const started = await invoke('begin', {repository});
+  assert.equal(started.status, 'fetching');
+  assert.equal(typeof started.job, 'string');
+  assert.equal(invoke('status', started.job).status, 'fetching');
+  await assert.rejects(invoke('begin', {repository}), {code: 'GITHUB_EXTENSION_SOURCE_BUSY'});
+  assert.equal(signal.aborted, false);
+  contents.emit('did-start-navigation', {isMainFrame: true, isSameDocument: false});
+  assert.equal(signal.aborted, true);
+  complete();
+  await delay(0);
+  assert.throws(() => invoke('status', started.job), unavailable);
 });

@@ -6,6 +6,7 @@ import {DesktopSettingsMenuContext} from './desktop-settings-menu-context.js';
 import {LocalEditorAddonPanel} from './local-editor-addon-panel.jsx';
 import {LocalEditorAddonDevelopmentDialog} from './local-editor-addon-development-dialog.jsx';
 import {LocalExtensionDevelopmentDialog} from './local-extension-development-dialog.jsx';
+import {GitHubExtensionSourceDialog} from './github-extension-source-dialog.jsx';
 import styles from './desktop-settings-menu.css';
 
 export * from '@tw-plus/pinned-gui-host';
@@ -30,6 +31,9 @@ function DesktopSettingsMenu () {
   };
   const items = [
     {id: 'extension-development-folders', label: menu.foldersLabel, onSelect: () => setOpen('extension')},
+    ...(menu.githubSource ? [{id: 'github-extension-source',
+      label: menu.development.locale.startsWith('ja') ? 'GitHubのソースから拡張を追加…' : 'Add Extension from GitHub Source…',
+      onSelect: () => setOpen('github')}] : []),
     ...(EditorPreload.localEditorAddons ? [{id: 'editor-addon-development-folders',
       label: menu.development.locale.startsWith('ja') ? 'エディタアドオンの開発フォルダ…' : 'Editor Add-on Development Folders…',
       onSelect: () => setOpen('addon')}] : [])
@@ -38,6 +42,8 @@ function DesktopSettingsMenu () {
     <IconMenuButton label={menu.label} items={items} icon="⚙️" className={styles.settingsMenu} />
     {open === 'extension' && <LocalExtensionDevelopmentDialog {...menu.development} adding={adding} onAdd={add}
       onClose={() => { if (!adding) setOpen(null); }} />}
+    {open === 'github' && menu.githubSource && <GitHubExtensionSourceDialog {...menu.githubSource}
+      locale={menu.development.locale} onClose={() => setOpen(null)} />}
     {open === 'addon' && <LocalEditorAddonDevelopmentDialog locale={menu.development.locale}
       host={EditorPreload.localEditorAddons} onClose={() => setOpen(null)} />}
   </>;
