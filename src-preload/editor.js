@@ -51,6 +51,13 @@ const localGit = {
 };
 
 contextBridge.exposeInMainWorld('EditorPreload', {
+  githubExtensionSource: ipcRenderer.sendSync('github-extension-source-enabled') === true ? {
+    prepare: request => ipcRenderer.invoke('github-extension-source-prepare', request),
+    build: job => ipcRenderer.invoke('github-extension-source-build', job),
+    status: job => ipcRenderer.invoke('github-extension-source-status', job),
+    result: job => ipcRenderer.invoke('github-extension-source-result', job),
+    cancel: job => ipcRenderer.invoke('github-extension-source-cancel', job)
+  } : null,
   localGitAccounts: ipcRenderer.sendSync('pair-git-enabled') === true ? {
     create: () => ipcRenderer.invoke('pair-git-create'),
     begin: slot => ipcRenderer.invoke('pair-git-begin', slot),

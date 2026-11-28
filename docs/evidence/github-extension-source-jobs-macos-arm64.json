@@ -1,0 +1,82 @@
+{
+  "at": "2026-11-28T22:15:12.043Z",
+  "platform": "darwin",
+  "arch": "arm64",
+  "runtime": {
+    "node": "24.22.1",
+    "electron": "43.8.4"
+  },
+  "source": {
+    "kind": "github",
+    "repository": "kubohiroya/turbowarp-extension-template",
+    "commit": "13ff059a303963e583ca1d7a7f06ca158d05ae71"
+  },
+  "toolchain": "0.31.3",
+  "receipt": {
+    "formatVersion": 1,
+    "profile": "turbowarp-typescript-v1",
+    "execution": "sandboxed",
+    "compiler": {
+      "name": "rolldown",
+      "version": "1.3.4",
+      "integrity": "sha512-p2rq4bfBmF0M6yaR8+A89fbkBQynZI2fxUW4G07eq9kpctAkpo7q5BZ4X4Mo4XZ7HHROu33cX9PeopUFN6u+2Q=="
+    },
+    "snapshotSHA256": "478ed8855d35d05119d397010fa44ca5a4e8379a77bba7da2faafcaa36d6ad9a",
+    "lockfileSHA256": "bf2796e94794e31aa03d21358e375cefb3b6a0618c82212fb233c26155b2b8ca",
+    "outputs": {
+      "example-extension.js": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6",
+      "extension-manifest.json": "0e1dae3ad294b491feeb1f3ca7b8b9fa60e1eb794547e1040b3f39d8ce905b0d",
+      "example-extension.js.map": "ebbe4075a87d6e0c88c62d98b35599373162e988c2b97c85d78a33d6c721b326",
+      "extension-development.json": "057c89feee50d19f7dc8ec716e7e43b9daf586006505ce5b85a8849aa04915e7"
+    },
+    "source": {
+      "kind": "github",
+      "repository": "kubohiroya/turbowarp-extension-template",
+      "commit": "13ff059a303963e583ca1d7a7f06ca158d05ae71"
+    }
+  },
+  "measurements": {
+    "inputBytes": 71940,
+    "outputBytes": 4660,
+    "payloadBytes": 22386873,
+    "additionalRuntimeDownloadBytes": 0,
+    "cacheBytes": 0,
+    "temporaryDiskBytes": 0,
+    "sampledPeakResidentBytes": 77053952,
+    "elapsedMs": 107,
+    "downloadBytes": 143316
+  },
+  "preparedWithoutCompilation": true,
+  "sharedArtifactLockAccepted": true,
+  "cancelledResultUnavailable": true,
+  "matchesPR82Outputs": true,
+  "validationScope": "Real public GitHub broker and isolated compiler with a previously built Electron 43.8.4 Node-mode runtime; in-process test IPC transport, no product renderer or new DMG tested.",
+  "implementationRevision": "cf745f59f3e9f2310c4dfc95c0c15b8be73ca26c",
+  "mainBaseRevision": "00e7bbedb8dbad59a28eca8bfd4aec51ee24bc06",
+  "templateVersion": "0.13.2",
+  "normalNodeBaseline": "26.7.0",
+  "normalNode24MatrixAdded": false,
+  "unitTests": {
+    "passed": 22,
+    "failed": 0,
+    "skipped": 0
+  },
+  "nodeBaselineReceiptEqual": true,
+  "nativeChecksReused": {
+    "workflowRun": 46193767358,
+    "passed": 7,
+    "skipped": 0,
+    "workerPayloadPolicyAndExistingBuilderASTUnchanged": true
+  },
+  "verifiedSourceSHA256": {
+    "config/feature-flags.js": "c43f57f023b4e2d072936f030249fcf0580cd2395d3d373fdea4d57a5a1aa04c",
+    "src-main/github-extension-source-jobs.js": "bf195973b0c11b5f5c200354fac4f39b1a2ffe9ce7f00df24b984ea53cc89db9",
+    "src-main/local-extension-development.js": "31d6ca2c084aa2d293d21bc4af0121093a4275937ab7e5a0b32d5a3d2eaad9fc",
+    "src-main/standard-extension-source-build.js": "8d5cdec6c9b96f6a9e4e9b0637e05ca890d8a74e6f27fddad2982c92d95e7fc8",
+    "src-main/windows/editor.js": "627eea2a36a1f26caf97621830ceac22a9b1a93826bc7729de3c6fe957c563ee",
+    "src-preload/editor.js": "8c50196f19a1aeec8ac2a706c0a4b815fdc63820080aa28090cfd3c398f1cead",
+    "test/github-extension-source-jobs.test.js": "75eb2820bbf67f6787c887fdbb4fe0b903ead9e8a45c51bf15b372f377656d48",
+    "scripts/verify-github-extension-source-jobs.mjs": "3fd407768968ce9bf46ba4d0c08e6064f65cbd2515ef595107bcf6243a20e050",
+    "test/prepare-project-process-app.py": "276f289cde4571ddd8d4a452fd70ab0698be4cd86888d3bdf82c52ed99ca3833"
+  }
+}
