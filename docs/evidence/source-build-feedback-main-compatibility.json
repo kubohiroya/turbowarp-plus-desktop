@@ -4,7 +4,8 @@
   "browserSecurityDisabled": false,
   "actualPublishedSdkVersions": [
     "0.14.0",
-    "0.15.0"
+    "0.15.0",
+    "0.15.1"
   ],
   "modalAndCssModulesUseFixtures": true,
   "productRendererOrDmgTested": false,
@@ -34,6 +35,18 @@
       "sharedView": true
     },
     {
+      "version": "0.15.1",
+      "locale": "ja",
+      "staticMarkup": "passed",
+      "sharedView": true
+    },
+    {
+      "version": "0.15.1",
+      "locale": "en",
+      "staticMarkup": "passed",
+      "sharedView": true
+    },
+    {
       "version": "0.14.0",
       "locale": "en",
       "viewport": {
@@ -112,6 +125,50 @@
     },
     {
       "version": "0.15.0",
+      "locale": "ja",
+      "viewport": {
+        "width": 640,
+        "height": 480
+      },
+      "browser": "passed",
+      "framePreserved": true,
+      "staleDiagnosticsCleared": true
+    },
+    {
+      "version": "0.15.1",
+      "locale": "en",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "browser": "passed",
+      "framePreserved": true,
+      "staleDiagnosticsCleared": true
+    },
+    {
+      "version": "0.15.1",
+      "locale": "ja",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "browser": "passed",
+      "framePreserved": true,
+      "staleDiagnosticsCleared": true
+    },
+    {
+      "version": "0.15.1",
+      "locale": "en",
+      "viewport": {
+        "width": 640,
+        "height": 480
+      },
+      "browser": "passed",
+      "framePreserved": true,
+      "staleDiagnosticsCleared": true
+    },
+    {
+      "version": "0.15.1",
       "locale": "ja",
       "viewport": {
         "width": 640,
@@ -122,7 +179,7 @@
       "staleDiagnosticsCleared": true
     }
   ],
-  "mainBase": "ee0b276abef4cb4c64e9e63f58772d53b0031ef1",
+  "mainBase": "e399fb7f903bbecd2bb29634aa9e033782c1f7d0",
   "originalPr81Head": "ab981b3e3a8f59bfb91050456c0f9e5d9bc42c1f",
   "targetTests": {
     "passed": 13,
@@ -140,5 +197,7 @@
     "src-renderer-webpack/editor/gui/desktop-settings-menu.css": "ca4a5f3cefb3d1183a4354c5c3261019342739fa55f1c4416322ad763762e5f8",
     "test/local-extension-feedback.test.js": "4c75a8b363ab27bb08b42f0848a1d6b3decddac019dac732ea4b60647c7f5ba9",
     "test/local-extension-development.test.js": "ad8ed1bb1c9db02003266675368ed6a740ad677f887524db8ad622560e14fd19"
-  }
+  },
+  "mainEditorRevision": "754590f97b7408dc4008428835be7cc1535441c8",
+  "mainEditorSecurityDialogVersion": "0.15.1"
 }
