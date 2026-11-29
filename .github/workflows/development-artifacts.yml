@@ -87,10 +87,16 @@ jobs:
       - name: Verify source build broker contracts
         if: matrix.os == 'linux'
         working-directory: desktop
-        run: node --test test/github-extension-source-jobs.test.js test/local-extension-development.test.js test/local-extension-feedback.test.js
+        run: node --test test/github-extension-source-jobs.test.js test/github-extension-source-install.test.js test/local-extension-development.test.js test/local-extension-feedback.test.js
       - name: Install locked Editor dependencies
         working-directory: editor
         run: npm ci --no-audit --no-fund
+      - name: Verify GitHub source installation with the pinned Loader
+        if: matrix.os == 'linux'
+        working-directory: desktop
+        env:
+          TW_PLUS_EDITOR_SOURCE: ${{ github.workspace }}/editor
+        run: node scripts/verify-github-source-install.mjs
       - name: Install locked Scratch GUI dependencies
         working-directory: scratch-gui
         run: npm ci --no-audit --no-fund

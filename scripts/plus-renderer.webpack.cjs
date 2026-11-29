@@ -20,6 +20,8 @@ config.resolve.alias['@tw-plus/pinned-stage-controls$'] =
   editorRequire.resolve('@kubohiroya/turbowarp-plus-editor-workbench/stage-controls');
 config.resolve.alias['./local-extension-authoring.js$'] =
   createRequire(path.join(editor, 'package.json')).resolve('@kubohiroya/turbowarp-extension-loader/scratch-vm');
+config.resolve.alias['./extension-source-metadata.js$'] =
+  editorRequire.resolve('@kubohiroya/turbowarp-extension-security-dialog');
 config.resolve.alias['@tw-plus/pinned-backpack-window-host$'] =
   path.join(editor, 'scripts/desktop/open-backpack-window.ts');
 config.resolve.alias['@tw-plus/pinned-desktop-panel-host$'] =

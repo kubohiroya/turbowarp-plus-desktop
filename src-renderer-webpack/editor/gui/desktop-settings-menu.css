@@ -128,3 +128,16 @@
 .editor-addon-settings select {
     max-inline-size: 100%;
 }
+
+.github-source-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.github-source-form input {
+    display: block;
+    box-sizing: border-box;
+    inline-size: 100%;
+    font: inherit;
+}

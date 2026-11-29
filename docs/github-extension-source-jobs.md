@@ -10,17 +10,20 @@ mainが固定するToolchain公開版0.31.3のGitHub brokerを、検証済みcom
 
 この差分には GitHub 入力 UI、導入確認 UI、Loader への作品反映、実行承認は含めない。capability を確認した固定 Editor のトップフレームだけが利用できる準備 API。source build の成功は拡張の実行承認にならない。両 Issue は未完了のまま保持する。
 
+PR #90で上記の限定APIを統合した後の継続は、[GitHub入力・導入確認UIとLoader接続](github-extension-source-install.md)を参照。UI用に所有IDを即時返却する `begin` を追加し、従来の `prepare` は保持する。
+
 ## IPC 契約
 
 preload は `EditorPreload.githubExtensionSource` を、利用可能な場合にだけ公開する。main は呼出元 webContents、mainFrame のオブジェクト同一性、`tw-editor://./plus-gui/gui.html` の完全な origin/path を照合する。
 
 | 操作 | 入力 | 結果 |
 | --- | --- | --- |
+| `begin` | `prepare` と同じ | 取得開始時の `job` と状態を即時返す。入力UIは取得中も自身のIDで取消する |
 | `prepare` | `{repository, ref?, expectedCommit?}` | 公開 GitHub ref を commit に固定して入力を取得。`job`、`prepared`、拡張 ID、出所と取得量。compile はしない |
 | `build` | 不透明な `job` | 同じ snapshot を隔離コンパイルし、出力 hash と receipt を照合。`ready` または安全な失敗状態 |
 | `status` | 同じ窓の `job` | 状態、出所、計測値、既知の失敗コード・相対診断。入力本文は返さない |
 | `result` | `ready` の `job` | 検証済み4成果物、receipt、bundle/API/source map hash と計測値 |
-| `cancel` | `job?` | 同じ窓の job を取り消し、処理の終了を待つ。取得中は ID 未返却のため引数なしで取消可能 |
+| `cancel` | `job?` | 同じ窓の job を取り消し、処理の終了を待つ。旧 `prepare` 向けの引数なし契約を維持。新UIは `begin` の所有IDを必ず渡す |
 
 repository は `owner/name` だけ。ref は最大128文字で制御文字・空白を拒否する。URL、任意パス、shell、コマンド、引数、headers、token、fetch 実装は renderer から受け取らない。broker は `https://api.github.com/repos/<owner/name>/...` のみを利用し、資格情報を付けず redirect を拒否する。取得の本体・blob integrity は Toolchain が所有する。
 

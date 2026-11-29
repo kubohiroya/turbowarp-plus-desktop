@@ -1,0 +1,228 @@
+const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
+const {readFileSync} = require('node:fs');
+const path = require('node:path');
+const {test} = require('node:test');
+const {transformSync} = require('@babel/core');
+
+const root = path.resolve(__dirname, '../src-renderer-webpack/editor/gui');
+const sha = value => createHash('sha256').update(value).digest('hex');
+const job = '11111111-1111-4111-8111-111111111111';
+const origin = {kind: 'github', repository: 'owner/repository', commit: 'a'.repeat(40)};
+const load = async getHost => {
+  const source = await import('../src-renderer-webpack/editor/gui/source-build-feedback.mjs');
+  const filename = path.join(root, 'github-extension-source-install.js');
+  const {code} = transformSync(readFileSync(filename, 'utf8'), {filename, configFile: false, babelrc: false,
+    presets: [[require.resolve('@babel/preset-env'), {targets: {node: 'current'}, modules: 'commonjs'}]]});
+  const imports = {'./local-extension-authoring.js': {getExtensionAuthoringHost: getHost},
+    './extension-source-metadata.js': {parseExtensionMetadata: () => ({name: 'Fixture', banner: 'https://unwanted.test/image'})},
+    './source-build-feedback.mjs': source};
+  const module = {exports: {}};
+  new Function('require', 'module', 'exports', code)(name => {
+    assert.ok(Object.hasOwn(imports, name), name); return imports[name];
+  }, module, module.exports);
+  return module.exports;
+};
+function output () {
+  const bytes = Buffer.from('Scratch.extensions.register({getInfo(){return {id:"fixture",name:"Fixture",blocks:[]};}});');
+  const hash = sha(bytes);
+  return {job, status: 'ready', id: 'fixture', source: origin, sha256: hash,
+    receipt: {execution: 'sandboxed', source: origin, outputs: {'fixture.js': hash}},
+    files: [['fixture.js', bytes], ['fixture.js.map', Buffer.from('{}')],
+      ['extension-manifest.json', Buffer.from('{"formatVersion":1,"id":"fixture","blocks":[],"menus":[]}')],
+      ['extension-development.json', Buffer.from(JSON.stringify({formatVersion: 1, id: 'fixture',
+        bundle: {file: 'fixture.js', sha256: hash}}))]], measurements: {inputBytes: 100, outputBytes: bytes.length}};
+}
+async function setup (t, overrides = {}, add) {
+  const states = [];
+  const calls = [];
+  const events = new Map();
+  const recoveries = [];
+  const result = output();
+  const authoring = {onProjectReplacement: callback => { events.set('replacement', callback); return () => events.delete('replacement'); },
+    onDispose: callback => { events.set('dispose', callback); return () => events.delete('dispose'); },
+    add: add ?? (async (request, options) => {
+      calls.push(['add', request]);
+      options.onPrepared({id: request.id, sha256: sha(request.bytes), execution: request.execution, source: request.source});
+    })};
+  const host = {begin: async request => { calls.push(['begin', request]); return {job, status: 'prepared', id: 'fixture', source: origin}; },
+    status: async () => ({job, status: 'ready', id: 'fixture', source: origin}),
+    build: async () => { calls.push(['build']); return {job, status: 'ready', id: 'fixture', source: origin}; },
+    result: async () => structuredClone(result), cancel: async token => { calls.push(['cancel', token]); }, ...overrides};
+  let active = authoring;
+  const module = await load(() => active);
+  const connection = module.connectGitHubExtensionSourceInstall({}, host, state => states.push(state),
+    {pollMs: 1, readyPollMs: 10, onRecoveryRequired: error => recoveries.push(error)});
+  t.after(() => connection.dispose());
+  return {connection, host, result, states, calls, events, authoring, recoveries, replaceHost: value => { active = value; }};
+}
+
+test('source input accepts only repository identities or GitHub repository URLs', async () => {
+  const {githubSourceRequest} = await load(() => null);
+  assert.deepEqual(githubSourceRequest(' owner/repository ', ' feature/branch '), {repository: 'owner/repository', ref: 'feature/branch'});
+  assert.deepEqual(githubSourceRequest('https://github.com/owner/repository/', ''), {repository: 'owner/repository', ref: 'HEAD'});
+  for (const value of ['https://user:password@github.com/owner/repository', 'https://github.com/owner/repository?token=secret',
+    'https://github.com/owner/repository/tree/main', 'https://other.test/owner/repository', '../private', 'file:///private']) {
+    assert.throws(() => githubSourceRequest(value, 'main'), {code: 'GITHUB_EXTENSION_SOURCE_INVALID_REFERENCE'});
+  }
+  for (const value of ['bad ref', 'x'.repeat(129), 123]) {
+    assert.throws(() => githubSourceRequest('owner/repository', value), {code: 'GITHUB_EXTENSION_SOURCE_INVALID_REFERENCE'});
+  }
+});
+
+test('inspection does not add code; explicit addition uses the normal Loader and exact source bytes', async t => {
+  const s = await setup(t);
+  await s.connection.inspect('owner/repository', 'main');
+  assert.equal(s.states.at(-1).phase, 'ready');
+  assert.equal(s.calls.some(([name]) => name === 'add'), false);
+  assert.equal('bytes' in s.states.at(-1).candidate, false);
+  assert.equal(s.states.at(-1).candidate.metadata.banner, undefined);
+  await s.connection.add();
+  assert.equal(s.states.at(-1).phase, 'added');
+  const request = s.calls.find(([name]) => name === 'add')[1];
+  assert.equal(request.execution, 'sandboxed');
+  assert.deepEqual(request.source, {type: 'embedded-file', url: `https://github.com/owner/repository/tree/${origin.commit}`});
+  assert.equal(sha(request.bytes), s.result.sha256);
+  assert.ok(s.calls.findIndex(([name]) => name === 'cancel') < s.calls.findIndex(([name]) => name === 'add'));
+  assert.equal('authorized' in request, false);
+  assert.equal('developmentBuild' in request, false);
+  assert.equal(s.events.size, 0);
+});
+
+test('changed bytes, commits and prepared Loader identities cannot be applied', async t => {
+  for (const mutate of [s => { s.result.files[0][1] = Buffer.from('modified'); },
+    s => { s.result.source = {...origin, commit: 'b'.repeat(40)}; },
+    s => { s.result.receipt = {...s.result.receipt, source: {...origin, repository: 'other/repository'}}; }]) {
+    const s = await setup(t);
+    await s.connection.inspect('owner/repository');
+    mutate(s);
+    await s.connection.add();
+    assert.equal(s.states.at(-1).phase, 'error');
+    assert.equal(s.calls.some(([name]) => name === 'add'), false);
+  }
+  const s = await setup(t, {}, async (_request, options) => {
+    options.onPrepared({id: 'different', sha256: 'b'.repeat(64), execution: 'sandboxed', source: {type: 'embedded-file'}});
+  });
+  await s.connection.inspect('owner/repository');
+  await s.connection.add();
+  assert.equal(s.states.at(-1).error, 'GITHUB_EXTENSION_SOURCE_INVALID_RESULT');
+});
+
+test('cancelling before begin replies cancels only the returned owned job; busy does not cancel another job', async t => {
+  let resolve;
+  const s = await setup(t, {begin: () => new Promise(done => { resolve = done; })});
+  const inspect = s.connection.inspect('owner/repository');
+  const cancelled = s.connection.cancel();
+  resolve({job, status: 'fetching'});
+  await Promise.all([inspect, cancelled]);
+  assert.deepEqual(s.calls, [['cancel', job]]);
+  assert.equal(s.states.at(-1).phase, 'idle');
+  const busy = await setup(t, {begin: async () => { throw Object.assign(new Error('busy'), {code: 'GITHUB_EXTENSION_SOURCE_BUSY'}); }});
+  await busy.connection.inspect('owner/repository');
+  assert.equal(busy.states.at(-1).error, 'GITHUB_EXTENSION_SOURCE_BUSY');
+  assert.equal(busy.calls.length, 0);
+});
+
+test('cancelling a build interrupts the backend before waiting for its completion', async t => {
+  let reject;
+  let started;
+  const gate = new Promise(resolve => { started = resolve; });
+  const s = await setup(t, {build: () => { started(); return new Promise((_resolve, fail) => { reject = fail; }); },
+    cancel: async token => { assert.equal(token, job); reject(new Error('GITHUB_EXTENSION_SOURCE_CANCELLED')); }});
+  const inspect = s.connection.inspect('owner/repository');
+  await gate;
+  await s.connection.cancel();
+  await inspect;
+  assert.equal(s.states.at(-1).phase, 'idle');
+  assert.equal(s.calls.some(([name]) => name === 'add'), false);
+});
+
+test('project replacement, expiry and Loader denial discard candidates without installing', async t => {
+  const s = await setup(t);
+  await s.connection.inspect('owner/repository');
+  s.events.get('replacement')();
+  await s.connection.cancel('PROJECT_CHANGED');
+  assert.equal(s.states.at(-1).error, 'PROJECT_CHANGED');
+  const expired = await setup(t, {status: async () => { throw new Error('expired'); }});
+  await expired.connection.inspect('owner/repository');
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(expired.states.at(-1).error, 'GITHUB_EXTENSION_SOURCE_EXPIRED');
+  const denied = await setup(t, {}, async () => { throw Object.assign(new Error('refused'), {code: 'TRUST_DENIED'}); });
+  await denied.connection.inspect('owner/repository');
+  await denied.connection.add();
+  assert.equal(denied.states.at(-1).error, 'TRUST_DENIED');
+  assert.equal(denied.states.at(-1).candidate, undefined);
+});
+
+test('a Loader recovery failure is handed to the host and stops further additions', async t => {
+  const originalProject = new Uint8Array([1, 2, 3]);
+  const error = Object.assign(new Error('recovery'), {code: 'PROJECT_RECOVERY_REQUIRED', originalProject});
+  const s = await setup(t, {}, async () => { throw error; });
+  await s.connection.inspect('owner/repository');
+  await s.connection.add();
+  assert.equal(s.states.at(-1).phase, 'recovery');
+  assert.equal(s.recoveries[0].originalProject, originalProject);
+  const before = s.calls.length;
+  await s.connection.inspect('owner/repository');
+  await s.connection.cancel();
+  assert.equal(s.calls.length, before);
+  assert.equal(s.states.at(-1).phase, 'recovery');
+});
+
+test('a replaced Loader host cannot install a previously inspected candidate', async t => {
+  const s = await setup(t);
+  await s.connection.inspect('owner/repository');
+  s.replaceHost({...s.authoring});
+  await s.connection.add();
+  assert.equal(s.states.at(-1).error, 'PROJECT_CHANGED');
+  assert.equal(s.calls.some(([name]) => name === 'add'), false);
+  assert.deepEqual(s.calls.filter(([name]) => name === 'cancel'), [['cancel', job]]);
+});
+
+test('the input and confirmation screen renders both locales without granting permission', async () => {
+  const React = require('react');
+  const {renderToStaticMarkup} = require('react-dom/server');
+  const filename = path.join(root, 'github-extension-source-dialog.jsx');
+  const {code} = transformSync(readFileSync(filename, 'utf8'), {filename, configFile: false, babelrc: false,
+    presets: [[require.resolve('@babel/preset-env'), {targets: {node: 'current'}, modules: 'commonjs'}], require.resolve('@babel/preset-react')]});
+  const source = await import('../src-renderer-webpack/editor/gui/source-build-feedback.mjs');
+  const imports = {react: React, 'scratch-gui/src/components/modal/modal.jsx': ({children}) => React.createElement('section', null, children),
+    '@kubohiroya/turbowarp-extension-security-dialog/react': {ExtensionRow: ({metadata, details, children}) =>
+      React.createElement('li', null, metadata.name, details, children)},
+    '@kubohiroya/turbowarp-extension-security-dialog/project-review.css': {}, './desktop-settings-menu.css': {},
+    './source-build-feedback.mjs': source};
+  const module = {exports: {}};
+  new Function('require', 'module', 'exports', code)(name => {
+    assert.ok(Object.hasOwn(imports, name), name); return imports[name];
+  }, module, module.exports);
+  const connection = {inspect: () => assert.fail('Rendering must not fetch'), add: () => assert.fail('Rendering must not authorize'), cancel: async () => {}};
+  for (const locale of ['ja', 'en']) {
+    const render = state => renderToStaticMarkup(React.createElement(module.exports.GitHubExtensionSourceDialog,
+      {locale, state, connection, onClose() {}}));
+    assert.ok(render({phase: 'idle'}).includes('owner/repo'));
+    const markup = render({phase: 'ready', candidate: {id: 'fixture', source: origin, sha256: 'b'.repeat(64), metadata: {name: 'Fixture'}}});
+    assert.ok(markup.includes(origin.commit));
+    assert.ok(markup.includes(locale === 'ja' ? '作品への追加・実行許可を確認' : 'Review Addition and Execution Permission'));
+    assert.ok(markup.includes(locale === 'ja' ? 'サンドボックス内' : 'Runs in the sandbox'));
+    assert.ok(render({phase: 'recovery', error: 'PROJECT_RECOVERY_REQUIRED'}).includes('disabled=""'));
+  }
+});
+
+test('the standard renderer builds the source controller without Plus-only packages', async t => {
+  const {mkdtemp, rm} = require('node:fs/promises');
+  const {tmpdir} = require('node:os');
+  const webpack = require('webpack');
+  const directory = await mkdtemp(path.join(tmpdir(), 'github-source-renderer-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const stats = await new Promise((resolve, reject) => {
+    webpack({mode: 'development', devtool: false, target: 'web',
+      entry: path.join(root, 'github-extension-source-install.js'),
+      output: {path: directory, filename: 'controller.js', hashFunction: 'sha256'},
+      resolve: {modules: []},
+      module: {rules: [{test: /\.js$/u, include: root, loader: require.resolve('babel-loader'),
+        options: {configFile: false, babelrc: false, presets: [require.resolve('@babel/preset-env')]}}]}
+    }, (error, result) => error ? reject(error) : resolve(result));
+  });
+  assert.equal(stats.hasErrors(), false, JSON.stringify(stats.toJson({all: false, errors: true}).errors));
+  assert.ok([...stats.compilation.fileDependencies].includes(path.join(root, 'extension-source-metadata.js')));
+});

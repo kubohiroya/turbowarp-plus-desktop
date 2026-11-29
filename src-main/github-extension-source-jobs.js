@@ -73,7 +73,7 @@ function installGitHubExtensionSourceJobs (ipc, webContents, {builder, enabled =
     return operation(...args);
   });
   ipc.on('github-extension-source-enabled', event => { event.returnValue = Boolean(available && trusted(event)); });
-  handle('prepare', async request => {
+  const begin = request => {
     if (!request || typeof request !== 'object' || Array.isArray(request) ||
         Object.keys(request).some(key => !['repository', 'ref', 'expectedCommit'].includes(key)) ||
         typeof request.repository !== 'string' || !repositoryName.test(request.repository) ||
@@ -102,8 +102,12 @@ function installGitHubExtensionSourceJobs (ipc, webContents, {builder, enabled =
         return failed(job, 'GITHUB_EXTENSION_SOURCE_FETCH_FAILED');
       }
     })();
-    return job.pending;
-  });
+    // A begun fetch outlives its IPC reply; prepare still returns the original rejection.
+    void job.pending.catch(() => {});
+    return job;
+  };
+  handle('begin', async request => view(begin(request)));
+  handle('prepare', async request => begin(request).pending);
   handle('build', async token => {
     const job = get(token);
     if (job.status !== 'prepared') throw unavailable();
