@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "platform": "win32",
   "arch": "x64",
-  "status": "blocked: zero-capability LPAC rejects Winsock initialization before the Electron worker starts",
+  "status": "Node startup passed; module import and native registry fixture startup remain blocked",
   "compiler": "official Zig 0.17.1 / x86_64-windows-gnu",
   "productCompiler": "MSVC on windows-2025",
-  "sourceSHA256": "44e0af033150d5ac58524486f35019caaec6bcd954fe13f3cb1edacb76e5872f",
-  "crossBinarySHA256": "644fe66c0ca744f284023b761dcb4ae108fa94389fe1557ebfcc6b704a80d162",
+  "sourceSHA256": "86b0fc731252d214c4333787ae49f589b57c28119a3391d023b22dba21e3b2d2",
+  "crossBinarySHA256": "47547ebdfb4f89f81fc5a60cd8d401ecd6659084d45a359dc850be3be7d1de8d",
   "nativePassed": false,
   "networkCapabilities": [],
   "unrestrictedFallback": false,
@@ -21,20 +21,20 @@
     "correction": "Binary cache handshake; OS-required LOCALAPPDATA is removed by a fixed bootstrap before any compiler/worker import"
   },
   "latestNativeRun": {
-    "runId": 46227848861,
-    "jobId": 141236817974,
-    "headSHA": "1a9e64291ad1646b11af5cbc598224621bf6b9c3",
+    "runId": 46229929238,
+    "jobId": 141243237772,
+    "headSHA": "1f6c62c0366cf417643b2646723a1eacc0fa0a88",
     "tests": {
       "passed": 2,
-      "failed": 3,
+      "failed": 4,
       "skipped": 0
     },
-    "cacheLeasePassed": true,
     "processCreationPassed": true,
-    "workerStartupPassed": false,
-    "exitCode": 2147483651,
-    "stderr": "WSAStartup: (10107) A system call has failed.",
-    "diagnosisPending": false
+    "nodeStartupPassed": true,
+    "moduleImportPassed": false,
+    "registryDenialCanaryReached": false,
+    "failure": "ESM realpath lstat C root EPERM; native registry fixture DLL initialization failure",
+    "nsisGatePassed": false
   },
   "availabilityProbe": "Starts the fixed actual Electron runtime in the same zero-capability LPAC; require exact READY LF before exposing the capability; never fetch the compiler",
   "references": [
@@ -79,14 +79,14 @@
     "nsisAcceptanceReached": false
   },
   "proposedStartupPolicy": {
-    "status": "unverified review proposal; do not mark Windows supported",
+    "status": "explicitly approved candidate; Node startup passed, complete native acceptance pending",
     "capabilities": [
       "registryRead"
     ],
     "networkCapabilities": [],
     "comCapabilities": [],
     "capabilityCaveat": "Resource ACLs determine the actual read/write reach; this is not a system-key-only or universally read-only grant",
-    "sourceSHA256": "5e8fee7c679f595b06eafa52721beb5bb5451a4167dffddfe9829ab14e51dfd6",
+    "sourceSHA256": "86b0fc731252d214c4333787ae49f589b57c28119a3391d023b22dba21e3b2d2",
     "newAcceptance": "Native LPAC/exact capability check plus denial of host private registry read/write and persistent environment read, with an unconfined positive oracle",
     "unrestrictedFallback": false,
     "hostRegistryAclMutation": false

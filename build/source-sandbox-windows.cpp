@@ -161,7 +161,9 @@ int wmain(int argc, wchar_t **argv) {
     // Availability requires the actual Electron runtime to start within the same fixed LPAC policy.
     const std::wstring bootstrap = probing ? L"delete process.env.LOCALAPPDATA;process.stdout.write('READY\\n')" :
       L"delete process.env.LOCALAPPDATA;import(require('node:url').pathToFileURL(process.argv[1]).href)";
-    std::wstring command = quote(runtime.wstring()) + L" --no-stdio-init --max-old-space-size=128 --eval " + quote(bootstrap);
+    // The broker canonicalizes every path and rejects payload links. Avoid Node walking denied host ancestors again.
+    std::wstring command = quote(runtime.wstring()) +
+      L" --no-stdio-init --preserve-symlinks --preserve-symlinks-main --max-old-space-size=128 --eval " + quote(bootstrap);
     if (!probing) command += L" " + quote(worker.wstring());
     // The OS-only profile locator is removed before the compiler import. PATH, HOME, tokens and project paths are absent.
     std::wstring environment = L"ELECTRON_RUN_AS_NODE=1\0"s + L"LOCALAPPDATA=" + local_app_data + L"\0"s + L"RAYON_NUM_THREADS=2\0"s +

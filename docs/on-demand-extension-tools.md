@@ -115,3 +115,5 @@ WSAStartupの初期化を通す候補として、MicrosoftのDeriveCapabilitySid
 このcapability変更は個別承認対象の未検証候補。クロスコンパイルの成功はWindowsでの起動・隔離成功ではない。採用可否は実OSの否定テスト結果で決める。失敗時はcapability変更をrevertしてWindowsの能力を停止し、source/作品/正常成果物を保持する。
 
 参考: [MicrosoftのSID生成API](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-derivecapabilitysidsfromname)、[ChromiumのLPAC設計](https://chromium.googlesource.com/chromium/src/+/main/docs/design/sandbox.md)、[固定Electronのstdio初期化分岐](https://github.com/electron/electron/blob/v43.8.4/shell/app/node_main.cc#L189-L205)。
+
+承認後の[Windows CI 46229929238](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46229929238)では、registryRead 1個のLPACでNode起動と取得0の可否判定が成功した。native全体は2件成功・4件失敗・skip 0。ESM loaderがドライブ直下をrealpathで再走査してEPERMとなり、registry canaryもDLL初期化失敗で判定に未到達。root/祖先のACLを広げず、brokerが正規化しlinkを拒否した固定closureだけをpreserve-symlinks/mainで読む候補にする。C canaryは既に許可されるcompiler fixture内に配置する。いずれも追加capabilityやhost ACL変更は伴わず、同じ拒否テストを再実行する。最終NSISの開始条件は未成立。

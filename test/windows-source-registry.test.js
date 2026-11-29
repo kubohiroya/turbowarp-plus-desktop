@@ -28,11 +28,12 @@ test('the Windows LPAC token cannot read private registry credentials or persist
     const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'tw-registry-boundary-')));
     t.after(() => fs.rm(root, {recursive: true, force: true}));
     const worker = path.join(root, 'probe.cjs'); await fs.writeFile(worker, '');
+    const sandboxProbe = path.join(root, 'registry-probe.exe'); await fs.copyFile(probe, sandboxProbe);
     const tools = process.env.TW_PLUS_SOURCE_BUILD_RESOURCES ?
       path.join(process.env.TW_PLUS_SOURCE_BUILD_RESOURCES, 'standard-extension-tools', process.arch) :
       path.resolve(__dirname, '../dist-standard-extension-tools', process.arch);
     const result = JSON.parse(run(path.join(tools, 'source-sandbox.exe'),
-      [probe, root, worker, String(process.pid), '3000', String(256 * 1024 * 1024)], input));
+      [sandboxProbe, root, worker, String(process.pid), '3000', String(256 * 1024 * 1024)], input));
     assert.equal(result.appContainer, 1); assert.equal(result.lpac, 1); assert.equal(result.onlyRegistryRead, 1);
     for (const name of ['privateRead', 'privateWrite', 'persistentEnvironmentRead']) {
       assert.ok([2, 3, 5].includes(result[name]), name + ' must be denied, with a positive unconfined oracle');
