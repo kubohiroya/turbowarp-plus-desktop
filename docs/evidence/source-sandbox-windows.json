@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "platform": "win32",
   "arch": "x64",
-  "status": "cross-compiled; native LPAC and Electron acceptance pending",
+  "status": "blocked: zero-capability LPAC rejects Winsock initialization before the Electron worker starts",
   "compiler": "official Zig 0.17.1 / x86_64-windows-gnu",
   "productCompiler": "MSVC on windows-2025",
-  "sourceSHA256": "f88ee8dce0b577e9bc587769cf5790e163a51b93ea82eeb8f32e69d49742141e",
-  "crossBinarySHA256": "f5f0369fbdb3deb5669ed77b324e4111521d3dfa4883cf46129ffcb3674a9ac5",
+  "sourceSHA256": "44e0af033150d5ac58524486f35019caaec6bcd954fe13f3cb1edacb76e5872f",
+  "crossBinarySHA256": "644fe66c0ca744f284023b761dcb4ae108fa94389fe1557ebfcc6b704a80d162",
   "nativePassed": false,
   "networkCapabilities": [],
   "unrestrictedFallback": false,
@@ -21,12 +21,26 @@
     "correction": "Binary cache handshake; OS-required LOCALAPPDATA is removed by a fixed bootstrap before any compiler/worker import"
   },
   "latestNativeRun": {
-    "runId": 46227397710,
-    "jobId": 141235423210,
+    "runId": 46227599765,
+    "jobId": 141236041439,
+    "headSHA": "cfb7c5fa31af60cd62465fd9e1016a43f735ba05",
+    "tests": {
+      "passed": 2,
+      "failed": 3,
+      "skipped": 0
+    },
     "cacheLeasePassed": true,
     "processCreationPassed": true,
     "workerStartupPassed": false,
     "exitCode": 2147483651,
-    "diagnosisPending": true
-  }
+    "stderr": "WSAStartup: (10107) A system call has failed.",
+    "diagnosisPending": false
+  },
+  "availabilityProbe": "Starts the fixed actual Electron runtime in the same zero-capability LPAC; require exact READY LF before exposing the capability; never fetch the compiler",
+  "references": [
+    "https://github.com/libuv/libuv/blob/v1.52.1/src/win/core.c#L166-L208",
+    "https://github.com/libuv/libuv/blob/v1.52.1/src/win/winsock.c#L70-L123",
+    "https://chromium.googlesource.com/chromium/src/+/main/docs/design/sandbox.md"
+  ],
+  "nextDesignRequirement": "A separately reviewed Windows runtime/isolation design must satisfy the existing data, network, process and resource canaries. No capability or regular-token workaround is enabled."
 }

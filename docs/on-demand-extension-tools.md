@@ -53,7 +53,7 @@ macOS/LinuxのRSS制限は観測後の終了であり、allocation時点の厳�
 | macOS arm64 | 実Electronのheadless native 5件、同梱runtimeの8件、新製品renderer/IPC/Loaderの保存再読込みが成功 | 配信asset/署名済み配布物の確認 |
 | macOS x64 | Rosettaの5件/既存8件に加え、物理Intel `macos-15-intel` の5件成功・skip 0 | 配信asset/署名済み配布物の確認 |
 | Linux x64 | 最終AppImage展開後のASAR/同梱Electronで5件成功・skip 0、4成果物hash一致 | 署名済み安定版・live配信 |
-| Windows x64 | helperクロスコンパイル成功 | native NSIS runtimeのLPAC起動・隔離・compile・容量測定 |
+| Windows x64 | MSVC helper生成・kernel cache lease成功。LPAC内Node初期化がWSAStartup 10107で停止 | 起動可能な境界設計、最終NSIS製品、profile容量・live配信 |
 
 macOSの5件は、kernel lockの競合/親死亡復旧、main死亡時のworker停止、範囲外read/write/chmod・signal・process・network・環境漏洩の拒否、timeout/取消/出力/RSS制限、必要時取得からlocal/GitHub snapshotのcompile・共有・削除後再取得を含む。取得経路は固定archiveを返すテストbrokerであり、公開CDNからのlive取得成功を意味しない。Template commitは `13ff059a303963e583ca1d7a7f06ca158d05ae71`。arm64/x64の全4成果物hashは一致し、既存の公開Toolchain/製品検証の値とも一致した。
 
@@ -101,3 +101,5 @@ AppImageは固定のextract操作、NSISはlock済みbuilderの7zipで展開し�
 切り戻しは検証script/CI設定のcommitをrevertする。source・作品・正常成果物に変更はなく、機能全体の停止は既存の明示0を用いる。配布物CIの完了前は最終配布物を検証済みにしない。
 
 Linuxの[最終AppImage CI 46229919188](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46229919188)はhead cb291a301126be13d2e524e0533035509e04894bで成功。生成済みAppImageを展開し、ASAR内のmain実装・renderer build-info・descriptor/helper hashと、実同梱Electronのnative 5件（fail/skip 0）を確認した。全4成果物hash、compiler未同梱、cache削除後の再取得も成功。AppImageは196,633,100 bytes、SHA256は79e438591645cdf1efd49b45f8bd489c4b02e876f6b6889a562185b60424ad62。[証跡](evidence/final-product-linux.json)と[開発用artifact](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46229919188/artifacts/15297414339)を保持する。署名済み安定版・CDN live取得・GUI操作の成功を意味しない。以降のこの結果追記はdocsのみで実行済みcodeを変更しない。
+
+Windowsの[限定CI 46227599765](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46227599765)は2件成功・3件失敗・skip 0。cache guardのbinary stdoutとCreateProcessWの環境前提は解消したが、固定Electron 43.8.4はworker import前のWSAStartupで10107を返して停止した。[libuvの初期化](https://github.com/libuv/libuv/blob/v1.52.1/src/win/core.c#L166-L208)は[Winsock初期化](https://github.com/libuv/libuv/blob/v1.52.1/src/win/winsock.c#L70-L123)を必須としている。これはNode初期化段階の失敗であり、compilerやproject scriptを実行できた証拠ではない。可否判定も同じLPAC内で固定runtimeを起動してREADYを確認する方式にし、不成立時は取得前に能力を拒否する。registry/network capability追加、通常token、OS設定の変更による回避は行わない。Windows対応はblockedとして保持し、次の境界設計でも既存の範囲外データ・書込み・network・子process・資源制限canaryを受け入れ条件にする。

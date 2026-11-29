@@ -259,7 +259,11 @@ function createStandardExtensionBuilder ({isPackaged, executable = process.execP
           !/^[a-f0-9]{64}$/u.test(sandbox.sha256)) return null;
       helper = path.join(tools, sandbox.file); helperHash = sandbox.sha256;
       checkHelper();
-      execFileSync(helper, ['--probe'], {env: {}, timeout: 3000, stdio: 'ignore', windowsHide: true});
+      if (platform === 'win32') {
+        const ready = execFileSync(helper, ['--probe', executable],
+          {env: {}, timeout: 3000, maxBuffer: 64, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true});
+        if (!ready.equals(Buffer.from('READY\n'))) return null;
+      } else execFileSync(helper, ['--probe'], {env: {}, timeout: 3000, stdio: 'ignore', windowsHide: true});
     }
     if (existsSync(path.join(tools, 'descriptor.json'))) {
       const cacheLock = JSON.parse(readFileSync(path.join(tools, 'cache-lock.json')));

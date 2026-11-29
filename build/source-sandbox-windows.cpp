@@ -63,24 +63,24 @@ int wmain(int argc, wchar_t **argv) {
   PPROC_THREAD_ATTRIBUTE_LIST attributes = nullptr;
   int result = 125;
   try {
-    check(argc == 7 || (argc == 2 && std::wstring(argv[1]) == L"--probe"));
+    const bool probing = argc == 3 && std::wstring(argv[1]) == L"--probe";
+    check(argc == 7 || probing);
     // Requiring the LPAC creation attribute is intentional. A regular-token fallback is never attempted.
     check(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "InitializeProcThreadAttributeList") != nullptr);
-    if (argc == 2) return 0;
     // Windows needs LOCALAPPDATA while creating the lowbox. The fixed bootstrap removes it before loading the compiler.
     wchar_t windows[MAX_PATH]; check(GetWindowsDirectoryW(windows, MAX_PATH) > 0);
     PWSTR known_local_app_data = nullptr;
     check(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &known_local_app_data)));
     std::wstring local_app_data = known_local_app_data;
     CoTaskMemFree(known_local_app_data);
-    std::filesystem::path runtime = std::filesystem::canonical(argv[1]);
-    std::filesystem::path compiler = std::filesystem::canonical(argv[2]);
-    std::filesystem::path worker = std::filesystem::canonical(argv[3]);
-    check(runtime.is_absolute() && compiler.is_absolute() && worker.parent_path() == compiler);
-    DWORD parent_pid = wcstoul(argv[4], nullptr, 10);
+    std::filesystem::path runtime = std::filesystem::canonical(argv[probing ? 2 : 1]);
+    std::filesystem::path compiler = probing ? runtime.parent_path() : std::filesystem::canonical(argv[2]);
+    std::filesystem::path worker = probing ? std::filesystem::path() : std::filesystem::canonical(argv[3]);
+    check(runtime.is_absolute() && compiler.is_absolute() && (probing || worker.parent_path() == compiler));
+    DWORD parent_pid = probing ? GetCurrentProcessId() : wcstoul(argv[4], nullptr, 10);
     check(parent_pid > 0);
-    DWORD deadline_ms = wcstoul(argv[5], nullptr, 10);
-    size_t resident_limit = _wcstoui64(argv[6], nullptr, 10);
+    DWORD deadline_ms = probing ? 1500 : wcstoul(argv[5], nullptr, 10);
+    size_t resident_limit = probing ? 256ULL * 1024 * 1024 : _wcstoui64(argv[6], nullptr, 10);
     check(deadline_ms >= 1 && deadline_ms <= 120000 && resident_limit >= 1024 * 1024 && resident_limit <= 512ULL * 1024 * 1024);
     parent = OpenProcess(SYNCHRONIZE, FALSE, parent_pid); check(parent != nullptr);
     HRESULT created = CreateAppContainerProfile(profile, profile, profile, nullptr, 0, &sid);
@@ -95,7 +95,7 @@ int wmain(int argc, wchar_t **argv) {
     access(private_folder, sid, FILE_GENERIC_WRITE | DELETE | WRITE_DAC | WRITE_OWNER | FILE_DELETE_CHILD,
       DENY_ACCESS, SUB_CONTAINERS_AND_OBJECTS_INHERIT);
     CoTaskMemFree(private_folder);
-    readable_tree(compiler, sid);
+    if (!probing) readable_tree(compiler, sid);
     access(runtime.wstring(), sid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, SET_ACCESS, NO_INHERITANCE);
     const wchar_t *support[] = {L"ffmpeg.dll", L"libEGL.dll", L"libGLESv2.dll", L"icudtl.dat", L"snapshot_blob.bin", L"v8_context_snapshot.bin"};
     for (const auto *file : support) {
@@ -137,8 +137,11 @@ int wmain(int argc, wchar_t **argv) {
     startup.StartupInfo.hStdInput = input; startup.StartupInfo.hStdOutput = output; startup.StartupInfo.hStdError = error_output;
     startup.lpAttributeList = attributes;
     PROCESS_INFORMATION process = {};
-    const std::wstring bootstrap = L"delete process.env.LOCALAPPDATA;import(require('node:url').pathToFileURL(process.argv[1]).href)";
-    std::wstring command = quote(runtime.wstring()) + L" --max-old-space-size=128 --eval " + quote(bootstrap) + L" " + quote(worker.wstring());
+    // Availability requires the actual Electron runtime to start within the same zero-capability LPAC.
+    const std::wstring bootstrap = probing ? L"delete process.env.LOCALAPPDATA;process.stdout.write('READY\\n')" :
+      L"delete process.env.LOCALAPPDATA;import(require('node:url').pathToFileURL(process.argv[1]).href)";
+    std::wstring command = quote(runtime.wstring()) + L" --max-old-space-size=128 --eval " + quote(bootstrap);
+    if (!probing) command += L" " + quote(worker.wstring());
     // The OS-only profile locator is removed before the compiler import. PATH, HOME, tokens and project paths are absent.
     std::wstring environment = L"ELECTRON_RUN_AS_NODE=1\0"s + L"LOCALAPPDATA=" + local_app_data + L"\0"s + L"RAYON_NUM_THREADS=2\0"s +
       L"SystemRoot=" + windows + L"\0"s + L"UV_THREADPOOL_SIZE=2\0\0"s;

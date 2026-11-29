@@ -23,6 +23,23 @@ await writeFile(fixture, JSON.stringify({source: {kind: 'github', repository: 'k
   files: files.map(name => [name, git('show', commit + ':' + name).toString('base64')])}) + '\n');
 const descriptor = JSON.parse(await readFile(path.join(root, 'dist-standard-extension-tools', process.arch, 'descriptor.json'), 'utf8'));
 assert.equal(descriptor.lock.platform, process.platform); assert.equal(descriptor.lock.arch, process.arch);
+if (process.platform === 'win32') {
+  const helper = path.join(root, 'dist-standard-extension-tools', process.arch, 'source-sandbox.exe');
+  const probe = spawnSync(helper, ['--probe', executable],
+    {env: {}, timeout: 3000, maxBuffer: 4096, windowsHide: true});
+  const available = !probe.error && probe.status === 0 && probe.stdout.equals(Buffer.from('READY\n'));
+  let downloads = 0;
+  const {createStandardExtensionBuilder} = require('../src-main/standard-extension-source-build');
+  const builder = createStandardExtensionBuilder({isPackaged: false, executable,
+    cacheDirectory: path.join(output, 'availability-cache'), fetchTools: async () => { downloads++; throw new Error('Unexpected tool download'); }});
+  assert.equal(Boolean(builder), available, 'A runtime which cannot start within LPAC must not expose a source capability');
+  assert.equal(downloads, 0, 'Availability must not fetch the compiler');
+  const evidence = {platform: process.platform, arch: process.arch, available, capabilityMatchesRuntime: true,
+    toolDownloads: downloads, status: probe.status, error: probe.error?.code,
+    stderr: probe.stderr?.toString().slice(0, 4096)};
+  await writeFile(path.join(output, 'native-availability.json'), JSON.stringify(evidence, null, 2) + '\n');
+  console.log(JSON.stringify(evidence));
+}
 const environment = {...process.env, ELECTRON_RUN_AS_NODE: '1', TW_PLUS_SOURCE_BUILD_ELECTRON: executable,
   TW_PLUS_SOURCE_BUILD_REQUIRED: '1', TW_PLUS_SOURCE_BUILD_TEMPLATE: fixture,
   TW_PLUS_SOURCE_BUILD_EVIDENCE: path.join(output, 'native')};
