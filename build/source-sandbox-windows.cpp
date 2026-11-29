@@ -9,11 +9,15 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#include <stdio.h>
 using namespace std::string_literals;
 
 // The fixed application profile has no capabilities. It is shared rather than creating a profile per build.
 static const wchar_t *profile = L"TurboWarpPlus.StandardCompiler.v1";
-static void check(bool ok) { if (!ok) throw 125; }
+static void check_at(bool ok, int line) {
+  if (!ok) { fprintf(stderr, "SANDBOX_WINDOWS:%d:error=%lu\n", line, GetLastError()); throw 125; }
+}
+#define check(value) check_at((value), __LINE__)
 static void close_handle(HANDLE &handle) {
   if (handle && handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
   handle = nullptr;
