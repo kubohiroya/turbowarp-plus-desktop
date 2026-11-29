@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "platform": "linux",
   "arch": "x64",
-  "status": "native Electron source boundary and compile passed; final AppImage acceptance pending",
+  "status": "native source boundary and final extracted AppImage acceptance passed; signed/live distribution pending",
   "compiler": "official Zig 0.17.1 / x86_64-linux-gnu",
   "sourceSHA256": "ad234fbe776992e6bb3db8e14d46e231c7901ecdf7c07d7650cb62a5808f5889",
   "crossBinarySHA256": "d9891f591b43bab0ab01d0c6a8427d68cde59ca68f91f340ec6ea83fdd9a42df",
@@ -100,5 +100,15 @@
     },
     "cacheLockSourceChangedAfterRun": "Windows CRT stdout binary mode only; POSIX branch unchanged",
     "rssCaveat": "sampled lower bound, not true peak or an allocation-time limit"
+  },
+  "finalProductEvidence": "final-product-linux.json",
+  "finalProductRun": {
+    "runId": 46229919188,
+    "jobId": 141243206030,
+    "headSHA": "cb291a301126be13d2e524e0533035509e04894b",
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "artifactId": 15297414339
   }
 }
