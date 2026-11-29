@@ -11,7 +11,7 @@ try {
   }
   const entries = JSON.parse(Buffer.concat(chunks, length));
   const {files, receipt} = await buildStandardExtension(new Map(entries.map(
-    ([name, data]) => [name, Buffer.from(data, 'base64')])));
+    ([name, data]) => [name, Buffer.from(data, 'base64')])), {typeCheck: true});
   if (receipt.execution !== 'sandboxed') throw new Error('Sandboxed extensions only');
   process.stdout.write(JSON.stringify({formatVersion: 1, receipt,
     environment: {electron: process.versions.electron, node: process.versions.node, platform: process.platform, arch: process.arch},
