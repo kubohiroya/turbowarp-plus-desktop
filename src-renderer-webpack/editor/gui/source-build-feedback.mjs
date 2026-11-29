@@ -1,5 +1,5 @@
 const measurementNames = [
-  'inputBytes', 'outputBytes', 'payloadBytes', 'additionalRuntimeDownloadBytes',
+  'inputBytes', 'outputBytes', 'payloadBytes', 'additionalRuntimeDownloadBytes', 'toolDownloadBytes',
   'cacheBytes', 'temporaryDiskBytes', 'sampledPeakResidentBytes', 'elapsedMs'
 ];
 const sourceFile = /^src\/(?:[\p{L}\p{M}\p{N}_-][\p{L}\p{M}\p{N}_. -]*\/)*[\p{L}\p{M}\p{N}_-][\p{L}\p{M}\p{N}_. -]*\.(?:ts|js|json)$/u;

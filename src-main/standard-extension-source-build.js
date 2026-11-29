@@ -1,11 +1,13 @@
-const {execFile, spawn} = require('node:child_process');
+const {execFile, execFileSync, spawn} = require('node:child_process');
 const {createHash} = require('node:crypto');
-const {existsSync, realpathSync} = require('node:fs');
+const {existsSync, realpathSync, readFileSync, lstatSync} = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {verifyPayload, verifyBuildReceipt} = require('./standard-extension-payload');
 const {createGitHubSourceFetch} = require('./github-source-fetch');
+const {createToolCache} = require('./standard-extension-tool-cache');
+const {acquireCacheLock, watchSourceWorker} = require('./standard-extension-cache-lock');
 
 const MiB = 1024 * 1024;
 const maximumParallelBuilds = 2;
@@ -80,11 +82,12 @@ const policy = `(version 1)
   (require-not (require-any
     (literal "/")
     (literal "/dev/null") (literal "/dev/random") (literal "/dev/urandom")
+    (literal "/Library/Apple/usr/libexec/oah/libRosettaRuntime")
     (subpath "/System/Library") (subpath "/usr/lib") (subpath "/private/var/db/dyld")
     (subpath (param "FRAMEWORKS")) (literal (param "INFO"))
     (literal (param "RUNTIME")) (subpath (param "COMPILER")))))`;
 
-function runSourceWorker ({executable, appRoot, worker}, request, signal,
+function runSourceWorker ({executable, appRoot, worker, helper, platform = process.platform}, request, signal,
   {timeoutMs = 15_000, outputLimit = 9 * MiB, residentLimit = 256 * MiB, sampleMs = 100} = {}) {
   if (signal.aborted) return Promise.reject(cancelled());
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000 ||
@@ -93,11 +96,15 @@ function runSourceWorker ({executable, appRoot, worker}, request, signal,
       !Number.isSafeInteger(sampleMs) || sampleMs < 10 || sampleMs > 1000 || request.length > 6 * MiB) return Promise.reject(limit());
   return new Promise((resolve, reject) => {
     const started = performance.now();
-    const child = spawn('/usr/bin/sandbox-exec', [
+    const command = platform === 'darwin' ? ['/usr/bin/sandbox-exec', [
       '-D', `FRAMEWORKS=${appRoot}/Frameworks`, '-D', `INFO=${appRoot}/Info.plist`, '-D', `RUNTIME=${executable}`,
       '-D', `COMPILER=${path.dirname(worker)}`, '-p', policy,
       executable, '--max-old-space-size=128', worker
-    ], {cwd: path.dirname(worker), env: {ELECTRON_RUN_AS_NODE: '1', RAYON_NUM_THREADS: '2', UV_THREADPOOL_SIZE: '2'},
+    ]] : [helper, [executable, path.dirname(worker), worker,
+      ...(platform === 'win32' ? [String(process.pid), String(timeoutMs), String(residentLimit)] : [])]];
+    if (!command[0]) return reject(failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE'));
+    const child = spawn(command[0], command[1], {cwd: path.dirname(worker),
+      env: platform === 'win32' ? {} : {ELECTRON_RUN_AS_NODE: '1', RAYON_NUM_THREADS: '2', UV_THREADPOOL_SIZE: '2'},
       stdio: ['pipe', 'pipe', 'ignore']});
     let failureCode;
     let bytes = 0;
@@ -106,6 +113,7 @@ function runSourceWorker ({executable, appRoot, worker}, request, signal,
     let failedSamples = 0;
     let sampledPeakResidentBytes = 0;
     const chunks = [];
+    let watchdog;
     const kill = code => {
       failureCode ??= code;
       child.kill('SIGKILL');
@@ -115,8 +123,10 @@ function runSourceWorker ({executable, appRoot, worker}, request, signal,
     const timer = setTimeout(() => kill('LOCAL_EXTENSION_SOURCE_TIMEOUT'), timeoutMs);
     const sample = () => {
       if (closed || sampling || failureCode || !child.pid) return;
+      // Windows applies an allocation limit in its native job, including all child processes.
+      if (platform === 'win32') return;
       sampling = true;
-      try { execFile('/bin/ps', ['-o', 'rss=', '-p', String(child.pid)], {env: {LC_ALL: 'C'}, timeout: 1000, maxBuffer: 1024}, (error, stdout) => {
+      const observed = (error, stdout) => {
         sampling = false;
         if (closed || child.exitCode !== null || failureCode) return;
         const resident = Number(stdout.trim()) * 1024;
@@ -128,7 +138,14 @@ function runSourceWorker ({executable, appRoot, worker}, request, signal,
         failedSamples = 0;
         sampledPeakResidentBytes = Math.max(sampledPeakResidentBytes, resident);
         if (resident > residentLimit) kill('LOCAL_EXTENSION_SOURCE_LIMIT');
-      }); } catch {
+      };
+      try {
+        if (platform === 'linux') fs.readFile('/proc/' + child.pid + '/status', 'utf8').then(value => {
+          const match = /^VmRSS:\s+(\d+) kB$/mu.exec(value);
+          observed(match ? null : new Error(), match?.[1] ?? '');
+        }, error => observed(error, ''));
+        else execFile('/bin/ps', ['-o', 'rss=', '-p', String(child.pid)], {env: {LC_ALL: 'C'}, timeout: 1000, maxBuffer: 1024}, observed);
+      } catch {
         sampling = false;
         kill('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
       }
@@ -144,13 +161,15 @@ function runSourceWorker ({executable, appRoot, worker}, request, signal,
       else chunks.push(chunk);
     });
     child.stdin.on('error', () => {});
-    child.on('close', code => {
+    child.on('close', async code => {
       closed = true;
       clearTimeout(timer);
       clearInterval(memoryTimer);
       signal.removeEventListener('abort', abort);
+      await watchdog?.release();
       if (failureCode || code !== 0) {
-        const error = failure(failureCode ?? (code === 2 ? 'LOCAL_EXTENSION_SOURCE_FAILED' : 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE'));
+        const error = failure(failureCode ?? (code === 123 ? 'LOCAL_EXTENSION_SOURCE_LIMIT' : code === 124 ?
+          'LOCAL_EXTENSION_SOURCE_TIMEOUT' : code === 2 ? 'LOCAL_EXTENSION_SOURCE_FAILED' : 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE'));
         if (!failureCode && code === 2) {
           try {
             const response = JSON.parse(Buffer.concat(chunks, bytes));
@@ -173,12 +192,21 @@ function runSourceWorker ({executable, appRoot, worker}, request, signal,
         if (files.size !== 4) throw new Error();
         resolve({files, receipt: output.receipt, environment: output.environment,
           measurements: {outputBytes: [...files.values()].reduce((sum, data) => sum + data.length, 0),
-            sampledPeakResidentBytes, elapsedMs: Math.ceil(performance.now() - started), cacheBytes: 0, temporaryDiskBytes: 0}});
+            ...(platform !== 'win32' && {sampledPeakResidentBytes}),
+            elapsedMs: Math.ceil(performance.now() - started), cacheBytes: 0, temporaryDiskBytes: 0}});
       } catch {
         reject(failure('LOCAL_EXTENSION_SOURCE_FAILED'));
       }
     });
-    child.stdin.end(request);
+    if (platform === 'darwin' && helper) {
+      void watchSourceWorker(helper, child.pid, timeoutMs, residentLimit).then(lease => {
+        watchdog = lease;
+        if (closed) { void lease.release(); return; }
+        lease.signal.addEventListener('abort', () => kill(lease.signal.reason.code), {once: true});
+        if (lease.signal.aborted) kill(lease.signal.reason.code);
+        child.stdin.end(request);
+      }, () => kill('LOCAL_EXTENSION_SOURCE_UNAVAILABLE'));
+    } else child.stdin.end(request);
   });
 }
 
@@ -190,37 +218,88 @@ function validateDiagnostics (value) {
     Number.isSafeInteger(item.column) && item.column > 0).map(({code, file, line, column}) => ({code, file, line, column}));
 }
 
-function createStandardExtensionBuilder ({isPackaged, executable = process.execPath,
+function createStandardExtensionBuilder ({isPackaged, executable = process.execPath, cacheDirectory, fetchTools,
   resources = process.resourcesPath, platform = process.platform, mas = process.mas}) {
-  if (platform !== 'darwin' || mas || !existsSync('/usr/bin/sandbox-exec')) return null;
+  if (platform !== process.platform || !['darwin'].includes(platform) || mas ||
+      (platform === 'darwin' && !existsSync('/usr/bin/sandbox-exec')) ||
+      (isPackaged && typeof resources !== 'string')) return null;
+  const tools = isPackaged ? path.join(resources, 'standard-extension-tools', process.arch) :
+    path.resolve(__dirname, '../dist-standard-extension-tools', process.arch);
   const payload = isPackaged ? path.join(resources, 'standard-extension-compiler', process.arch) :
     path.resolve(__dirname, '../dist-standard-extension-compiler', process.arch);
-  let worker;
   let appRoot;
   let payloadLock;
+  let cache;
+  let helper;
+  let helperHash;
+  let cacheLockHelper;
+  let cacheLockHash;
+  const checkHelper = () => {
+    if (!helper) return;
+    if (!lstatSync(helper).isFile() || lstatSync(helper).isSymbolicLink() ||
+        createHash('sha256').update(readFileSync(helper)).digest('hex') !== helperHash) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
+  };
   try {
-    worker = realpathSync(path.join(payload, 'worker.mjs'));
     executable = realpathSync(executable);
     appRoot = path.resolve(executable, '../..');
-    if (path.basename(appRoot) !== 'Contents') return null;
-    payloadLock = verifyPayload(payload);
+    if (platform === 'darwin' && path.basename(appRoot) !== 'Contents') return null;
+    if (platform !== 'darwin' || existsSync(path.join(tools, 'descriptor.json'))) {
+      const sandbox = JSON.parse(readFileSync(path.join(tools, 'sandbox-lock.json')));
+      if (sandbox.formatVersion !== 1 || sandbox.file !== (platform === 'win32' ? 'source-sandbox.exe' : 'source-sandbox') ||
+          !/^[a-f0-9]{64}$/u.test(sandbox.sha256)) return null;
+      helper = path.join(tools, sandbox.file); helperHash = sandbox.sha256;
+      checkHelper();
+      execFileSync(helper, ['--probe'], {env: {}, timeout: 3000, stdio: 'ignore', windowsHide: true});
+    }
+    if (existsSync(path.join(tools, 'descriptor.json'))) {
+      const cacheLock = JSON.parse(readFileSync(path.join(tools, 'cache-lock.json')));
+      if (cacheLock.formatVersion !== 1 || cacheLock.file !== (platform === 'win32' ? 'source-cache-lock.exe' : 'source-cache-lock') ||
+          !/^[a-f0-9]{64}$/u.test(cacheLock.sha256)) return null;
+      cacheLockHelper = path.join(tools, cacheLock.file); cacheLockHash = cacheLock.sha256;
+      const checkCacheHelper = () => {
+        if (!lstatSync(cacheLockHelper).isFile() || lstatSync(cacheLockHelper).isSymbolicLink() ||
+            createHash('sha256').update(readFileSync(cacheLockHelper)).digest('hex') !== cacheLockHash) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
+      };
+      checkCacheHelper();
+      cache = createToolCache({descriptor: JSON.parse(readFileSync(path.join(tools, 'descriptor.json'))),
+        directory: cacheDirectory, platform, fetchImpl: fetchTools, acquireLock: filename => {
+          checkCacheHelper();
+          return acquireCacheLock(cacheLockHelper, filename);
+        }});
+    } else {
+      // Previously packaged macOS products remain usable for the existing native compatibility tests.
+      if (platform !== 'darwin') return null;
+      payloadLock = verifyPayload(payload);
+    }
   } catch {
     return null;
   }
+  const use = (signal, operation) => cache ? cache.use(signal, operation) : (async () => {
+    signal.throwIfAborted();
+    const lock = verifyPayload(payload);
+    if (lock.sha256 !== payloadLock.sha256) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
+    return operation({payload, lock});
+  })();
   return {
     read: readSourceSnapshot,
     environmentInfo () {
+      if (cache) return cache.environmentInfo();
       const currentLock = verifyPayload(payload);
       if (currentLock.sha256 !== payloadLock.sha256) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
       return {payloadBytes: currentLock.bytes, additionalRuntimeDownloadBytes: 0, cacheBytes: 0, temporaryDiskBytes: 0};
     },
+    async clearTools () {
+      if (!cache) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
+      return cache.clear();
+    },
     async resolveGitHubSnapshot (repository, options) {
-      const currentLock = verifyPayload(payload);
-      if (currentLock.sha256 !== payloadLock.sha256) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
+      return use(options?.signal ?? new AbortController().signal, async ({payload, acquisition}) => {
       // Import only application-owned files covered by the compiler payload lock.
       const engine = await import(pathToFileURL(path.join(payload, 'node_modules/@kubohiroya/sb3-toolchain/dist/standard-extension-build.js')).href);
       if (typeof engine.resolveGitHubExtensionSnapshot !== 'function') throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
-      return engine.resolveGitHubExtensionSnapshot('https://github.com/' + repository, {...options, fetchImpl: createGitHubSourceFetch()});
+      const snapshot = await engine.resolveGitHubExtensionSnapshot('https://github.com/' + repository, {...options, fetchImpl: createGitHubSourceFetch()});
+      return {...snapshot, measurements: {...snapshot.measurements, ...acquisition}};
+      });
     },
     async build (snapshot, signal) {
       return (await this.buildResult(snapshot, signal)).files;
@@ -229,15 +308,17 @@ function createStandardExtensionBuilder ({isPackaged, executable = process.execP
       if (activeBuilds >= maximumParallelBuilds) throw failure('LOCAL_EXTENSION_SOURCE_BUSY');
       activeBuilds++;
       try {
-        const currentLock = verifyPayload(payload);
-        if (currentLock.sha256 !== payloadLock.sha256) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
+        return await use(signal, async ({payload, lock: currentLock, acquisition}) => {
+        checkHelper();
         const request = JSON.stringify(Array.from(snapshot.files, ([name, data]) => [name, data.toString('base64')]));
-        const result = await runSourceWorker({executable, appRoot, worker}, request, signal);
-        if (result.environment?.electron !== payloadLock.electronVersion || result.environment?.platform !== 'darwin' || result.environment?.arch !== process.arch) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
-        const receipt = verifyBuildReceipt(result.receipt, result.files, snapshot, payloadLock);
+        const result = await runSourceWorker({executable, appRoot, worker: path.join(payload, 'worker.mjs'), helper, platform}, request, signal);
+        if (result.environment?.electron !== currentLock.electronVersion || result.environment?.platform !== platform || result.environment?.arch !== process.arch) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
+        const receipt = verifyBuildReceipt(result.receipt, result.files, snapshot, currentLock);
         return {...result, receipt, measurements: {...result.measurements,
           inputBytes: [...snapshot.files.values()].reduce((sum, data) => sum + data.length, 0),
-          payloadBytes: payloadLock.bytes, additionalRuntimeDownloadBytes: 0}};
+          payloadBytes: currentLock.bytes, additionalRuntimeDownloadBytes: 0,
+          cacheBytes: 0, ...acquisition}};
+        });
       } finally {
         activeBuilds--;
       }

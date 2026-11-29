@@ -8,6 +8,8 @@ node_modules/
 dist
 dist-renderer-webpack
 dist-standard-extension-compiler
+dist-standard-extension-tools
+dist-standard-extension-tool-assets
 dist-library-files
 dist-extensions
 src-renderer/packager/standalone.html

@@ -29,15 +29,16 @@ function inspectPayload (root) {
   return {files: files.sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : 0), bytes};
 }
 
-function verifyPayload (root, arch = process.arch) {
+function verifyPayload (root, arch = process.arch, platform = 'darwin') {
   try {
     const manifest = path.join(root, 'compiler-lock.json');
     const stat = lstatSync(manifest);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) throw unavailable();
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.size > 1024 * 1024) throw unavailable();
     const bytes = readFileSync(manifest);
     const lock = JSON.parse(bytes);
     if (lock.formatVersion !== 1 || lock.recipe !== 'turbowarp-standard-worker-v1' ||
-        lock.platform !== 'darwin' || lock.arch !== arch ||
+        !['darwin', 'linux', 'win32'].includes(platform) || lock.platform !== platform ||
+        !['x64', 'arm64'].includes(lock.arch) || lock.arch !== arch ||
         !/^\d+\.\d+\.\d+$/u.test(lock.electronVersion) ||
         !lock.packages || !lock.packages['@kubohiroya/sb3-toolchain'] ||
         !lock.packages.rolldown || !/^sha512-[A-Za-z0-9+/]{86}==$/u.test(lock.packages.rolldown.integrity)) throw unavailable();

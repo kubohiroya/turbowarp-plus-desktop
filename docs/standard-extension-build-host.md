@@ -1,5 +1,7 @@
 # 標準拡張ビルドの実行ホスト
 
+必要時取得・追加OS・macOS x64の後続候補と検証範囲は [必要時取得と追加実行環境](on-demand-extension-tools.md) を参照。以下の同梱方式と未対応OSの記述は、既にmainへ取り込まれた実装・検証の記録として保持する。
+
 mainのToolchain 0.31.3／Rolldown 1.3.4を保持してGitHub取得を接続する後続差分の契約と証跡は [GitHub ソース job API](github-extension-source-jobs.md) を参照。以下の初回測定はPR #79のToolchain 0.30.0／Rolldown 1.3.3の記録として保持する。
 
 対象は [Desktop #67](https://github.com/kubohiroya/turbowarp-plus-desktop/issues/67) と [Toolchain #103](https://github.com/kubohiroya/sb3-toolchain/issues/103)。ビルド本体は Toolchain、実行環境・OS 境界・容量と IPC は Desktop が所有する。
