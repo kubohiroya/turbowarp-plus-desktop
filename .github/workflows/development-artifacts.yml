@@ -18,6 +18,10 @@ on:
         type: choice
         options: [linux, windows, all]
         default: all
+      windows_runtime_reuse:
+        description: Reuse the hash-pinned offline runtime build from run 46321577423 (prototype only)
+        type: boolean
+        default: false
   pull_request:
     paths:
       - '.github/workflows/development-artifacts.yml'
@@ -42,6 +46,9 @@ jobs:
     name: Experimental offline Node / zero-capability Windows LPAC
     runs-on: windows-2025
     timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       GIT_TERMINAL_PROMPT: '0'
@@ -68,11 +75,25 @@ jobs:
       - name: Patch only the reviewed offline Node sources
         run: node scripts/patch-windows-offline-runtime.mjs dist/offline-node-source
       - name: Build the fixed runtime without npm, inspector or Intl
+        if: ${{ !inputs.windows_runtime_reuse }}
         shell: cmd
         working-directory: dist/offline-node-source
         env:
           config_flags: --without-inspector
         run: vcbuild.bat x64 vs2022 nonpm nocorepack without-intl no-cctest no-NODE-OPTIONS openssl-no-asm
+      - uses: actions/download-artifact@v4
+        if: inputs.windows_runtime_reuse
+        with:
+          name: desktop-windows-offline-runtime-prototype
+          run-id: 46321577423
+          github-token: ${{ github.token }}
+          path: dist/offline-runtime-reuse
+      - name: Prepare the console-free runtime image from the fixed reused build
+        if: inputs.windows_runtime_reuse
+        run: node scripts/prepare-windows-offline-image.mjs dist/offline-node-source/Release/node.exe --reuse-artifact dist/offline-runtime-reuse
+      - name: Prepare the console-free runtime image from this build
+        if: ${{ !inputs.windows_runtime_reuse }}
+        run: node scripts/prepare-windows-offline-image.mjs dist/offline-node-source/Release/node.exe
       - run: npm run prepare:source-check
       - uses: actions/checkout@v4
         with:

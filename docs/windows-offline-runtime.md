@@ -15,6 +15,10 @@ GitHub上で署名確認済みのtag v24.22.1が指すcommit `ce7aaf1cee78b8cf0c
 
 全変更対象のSHA-256を先に照合し、異なるソースと二重patchは書換え前に拒否する。CLIはcheckout全体のcleanとHEADも確認する。標準buildに `nonpm nocorepack without-intl no-cctest no-NODE-OPTIONS openssl-no-asm` と `--without-inspector` を指定し、LICENSEをartifactに含める。
 
+初回実OSではNode buildに成功したが、console imageの起動が `0xC0000142` で終了した。CRTなしprobeと同じくOSのconsole初期化を避けるため、署名されていない試作exeの[PE Subsystem](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)だけをCONSOLE(3)からWINDOWS(2)にする。entry pointと全code/dataを維持し、実Nodeでは変更offsetが212の1byteだけであることも照合した。Nodeがwindow UIを作る方式ではない。未知の形式・署名済みexe・二重変換を拒否する。
+
+同じNodeのソース/patchに対するharness再検証では、初回run `46321577423` の固定artifactを再利用できる。版/2ファイルのpatch証拠・65,544,192 bytes・SHA-256 `9cf46acd841a3387ebe16439f33fc8925af8cd8a224a1592aded6534f8eda917` を照合し、別runtimeを受け入れない。変換後は `24c24c54407ce2c1e56d90ec4d990b06310624daf995b8c64d5b5a4a6ed9303b`。CIのactions権限はartifact取得のreadだけで、workerのOS能力は0のまま。Node全体を再buildした成功とは区別する。
+
 この変更自体をセキュリティ境界にはしない。開始時から能力0のLPAC、network/COM能力なし、compiler/runtimeのread/execute ACL、標準handle3個のみ、子process禁止、1 processのJob、wall/CPU/commit memory制限、親死亡時停止を維持する。通常token、起動後のtoken降格、host registry ACLの変更、API hook、registry仮想化へ切り替えない。
 
 ## 既定OFFの試作と実OS検証
@@ -59,6 +63,8 @@ runtimeは必要時取得とし、installerへ同梱する予定はない。Node
 - blocked: 共有化したmacOS native初回は親死亡ケースが不成立（4成功/1失敗）。診断追加後の親死亡単独5回とnative全5件は成功、失敗/skip0。初回原因は未確定で、失敗証跡も保持。判定条件は緩和していない。
 - done: Node 26の対象unit 7件成功（明示選択型native 2件はこのunit実行では未選択）。上記実native 5件と区別する。workflow YAMLと試作scopeのpackage除外も確認。
 - pending: Windows実OS、必要時取得との結合、製品native、最終NSIS。Windows対応済みとは扱わない。
+- blocked: [初回試作CI 46321577423](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46321577423)はNode build成功、起動probeが `0xC0000142` で不成立。否定テストには未到達で、NSIS未開始。
+- start: 固定artifact再利用とconsole-free imageを用意。能力/ACL/Jobと否定テストの条件を変えずに再検証する。
 
 ## rollback
 

@@ -10,6 +10,14 @@
     "deps/uv/src/win/winsock.c": "f9621966b332d29926ac6471b0aa08ef4f46be0b58cde852155592dc4de88590",
     "src/node.cc": "2965f4436e22e8d38baffc66d54e718d2ca6394993acd355830a98f5b6130bf3"
   },
+  "reusableBuild": {
+    "runId": 46321577423,
+    "headSHA": "740590f5f2bd97d1927ece6d932fcef5df5ee441",
+    "artifactName": "desktop-windows-offline-runtime-prototype",
+    "artifactId": 15335381507,
+    "runtimeBytes": 65544192,
+    "runtimeSHA256": "9cf46acd841a3387ebe16439f33fc8925af8cd8a224a1592aded6534f8eda917"
+  },
   "capabilities": [],
   "hostRegistryAclMutation": false,
   "unrestrictedFallback": false,

@@ -16,6 +16,9 @@ const build = JSON.parse(await readFile(path.join(output, 'windows-offline-build
 assert.equal(build.sourceCommit, recipe.sourceCommit); assert.deepEqual(build.sourceFiles, recipe.sourceFiles);
 const runtime = await realpath(process.argv[2]);
 const binary = await readFile(runtime);
+const image = JSON.parse(await readFile(path.join(output, 'windows-offline-image.json'), 'utf8'));
+assert.equal(sha256(binary), image.runtimeSHA256); assert.equal(image.subsystem, 2);
+assert.equal(image.codeAndDataUnchanged, true);
 assert.equal(binary.toString('ascii', 0, 2), 'MZ');
 const pe = binary.readUInt32LE(0x3c); assert.equal(binary.readUInt32LE(pe), 0x4550);
 assert.equal(binary.readUInt16LE(pe + 4), 0x8664, 'The prototype is a native x64 Windows executable');
@@ -28,7 +31,7 @@ const helper = path.join(tools, 'source-sandbox.exe');
 const probe = spawnSync(helper, ['--offline-runtime', '--probe', runtime],
   {env: {}, timeout: 5000, maxBuffer: 4096, windowsHide: true});
 await writeFile(path.join(output, 'windows-offline-startup.json'), JSON.stringify({
-  prototype: true, runtime: {recipe: recipe.recipe, node: recipe.nodeVersion, bytes: binary.length, sha256: sha256(binary)},
+  prototype: true, runtime: {recipe: recipe.recipe, node: recipe.nodeVersion, bytes: binary.length, sha256: sha256(binary)}, image,
   status: probe.status, error: probe.error?.code, stdout: probe.stdout?.toString(), stderr: probe.stderr?.toString(),
   capabilities: [], nsisEligible: false
 }, null, 2) + '\n');
@@ -67,7 +70,7 @@ await writeFile(path.join(output, 'windows-offline.tap'), transcript);
 const count = name => Number([...transcript.matchAll(new RegExp('^# ' + name + ' (\\d+)$', 'gmu'))].at(-1)?.[1]);
 const summary = {passed: count('pass'), failed: count('fail'), skipped: count('skipped')};
 await writeFile(path.join(output, 'windows-offline-summary.json'), JSON.stringify({
-  prototype: true, build, runtimeSHA256: sha256(binary), runtimeBytes: binary.length,
+  prototype: true, build, image, runtimeSHA256: sha256(binary), runtimeBytes: binary.length,
   fitsExistingSingleFileLimit: binary.length <= 64 * 1024 * 1024, summary,
   productCacheIntegrationVerified: false, finalDistributionVerified: false, nsisEligible: false
 }, null, 2) + '\n');
