@@ -59,7 +59,7 @@ const builtFiles = await build({
     afterPack: async ({appOutDir, packager}) => {
       const resources = packager.getResourcesDir(appOutDir);
       const archive = path.join(resources, 'app.asar');
-      if (target === 'dmg') {
+      if (!crossBuild && target !== 'nsis') {
         const executable = target === 'dmg' ? path.join(resources, '..', 'MacOS', packager.appInfo.productFilename) :
           path.join(appOutDir, target === 'nsis' ? packager.appInfo.productFilename + '.exe' : 'turbowarp-plus-desktop');
         const fuses = await getCurrentFuseWire(executable);

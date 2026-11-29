@@ -21,7 +21,7 @@ function packageDirectory (name, from) {
 }
 
 async function prepare (platform, arch) {
-  if (platform !== 'darwin' || !['arm64', 'x64'].includes(arch) ||
+  if (!['darwin', 'linux'].includes(platform) || !['arm64', 'x64'].includes(arch) ||
       (platform !== 'darwin' && arch !== 'x64')) throw new Error('Unsupported compiler target');
   const target = path.join(desktop, 'dist-standard-extension-compiler', arch);
   const root = packageDirectory(toolchain, desktop);
@@ -65,7 +65,7 @@ async function prepare (platform, arch) {
     await install(manifest, root, config.dependencies[manifest]);
     if (config.dependencies['@noble/hashes']) await install('@noble/hashes', root, config.dependencies['@noble/hashes']);
     await install('rolldown', root, config.dependencies.rolldown);
-    const binding = `darwin-${arch}`;
+    const binding = platform === 'darwin' ? `darwin-${arch}` : `linux-${arch}-gnu`;
     await install('@rolldown/binding-' + binding, packageDirectory('rolldown', root), config.dependencies.rolldown);
     await cp(path.join(desktop, 'src-main/standard-extension-worker.mjs'), path.join(target, 'worker.mjs'));
     const observed = payloadTools.inspectPayload(target);
@@ -82,7 +82,8 @@ async function prepare (platform, arch) {
 
 export async function prepareDistribution (payload) {
   const lock = JSON.parse(await readFile(path.join(payload, 'compiler-lock.json'), 'utf8'));
-  if (lock.platform !== 'darwin') throw new Error('The macOS tools PR does not enable other platforms');
+  if (!['darwin', 'linux'].includes(lock.platform)) throw new Error('The Linux tools PR does not enable Windows');
+  if (lock.platform === 'linux' && (process.platform !== 'linux' || process.arch !== lock.arch)) throw new Error('Build Linux tools on their native target');
   payloadTools.verifyPayload(payload, lock.arch, lock.platform);
   const target = path.join(desktop, 'dist-standard-extension-tools', lock.arch);
   const assets = path.join(desktop, 'dist-standard-extension-tool-assets');
@@ -98,10 +99,12 @@ export async function prepareDistribution (payload) {
   download.url = `https://github.com/kubohiroya/turbowarp-plus-desktop/releases/download/toolchains-v1/${filename}`;
   const descriptor = cacheTools.validateDescriptor({formatVersion: 1, lock, download}, lock.platform, lock.arch);
   await writeFile(path.join(target, 'descriptor.json'), JSON.stringify(descriptor) + '\n');
-  for (const [name, source] of [['source-cache-lock', 'source-cache-lock.c'], ['source-sandbox', 'source-sandbox-macos.c']]) {
+  for (const [name, source] of [['source-cache-lock', 'source-cache-lock.c'],
+    ['source-sandbox', lock.platform === 'darwin' ? 'source-sandbox-macos.c' : 'source-sandbox-linux.c']]) {
     const helper = path.join(target, name);
     execFileSync('cc', ['-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
-      '-arch', lock.arch === 'x64' ? 'x86_64' : 'arm64', path.join(desktop, 'build', source), '-o', helper], {stdio: 'inherit'});
+      ...(lock.platform === 'darwin' ? ['-arch', lock.arch === 'x64' ? 'x86_64' : 'arm64'] : []),
+      path.join(desktop, 'build', source), '-o', helper], {stdio: 'inherit'});
     const file = name === 'source-cache-lock' ? 'cache-lock.json' : 'sandbox-lock.json';
     await writeFile(path.join(target, file), JSON.stringify({formatVersion: 1, file: name,
       sha256: createHash('sha256').update(await readFile(helper)).digest('hex')}) + '\n');
@@ -110,7 +113,7 @@ export async function prepareDistribution (payload) {
 }
 
 export default async function beforePack ({electronPlatformName, arch, targets}) {
-  if (electronPlatformName !== 'darwin') return;
+  if (!['darwin', 'linux'].includes(electronPlatformName)) return;
   if (targets.some(target => target.name === 'mas' || target.name === 'mas-dev')) return;
   const {Arch} = await import('electron-builder');
   await prepare(electronPlatformName, Arch[arch]);

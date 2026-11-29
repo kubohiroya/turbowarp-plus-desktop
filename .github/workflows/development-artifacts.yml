@@ -201,7 +201,7 @@ jobs:
         working-directory: desktop
         run: npm ci --no-audit --no-fund
       - uses: actions/checkout@v4
-        if: matrix.os == 'macos'
+        if: matrix.os != 'windows'
         with:
           repository: kubohiroya/turbowarp-extension-template
           ref: 13ff059a303963e583ca1d7a7f06ca158d05ae71
