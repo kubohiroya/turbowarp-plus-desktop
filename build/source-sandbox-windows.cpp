@@ -59,7 +59,7 @@ static std::wstring quote(const std::wstring &value) {
 
 int wmain(int argc, wchar_t **argv) {
   PSID sid = nullptr;
-  HANDLE job = nullptr, parent = nullptr, child = nullptr, thread = nullptr, input = nullptr, output = nullptr, null_file = nullptr, completion = nullptr;
+  HANDLE job = nullptr, parent = nullptr, child = nullptr, thread = nullptr, input = nullptr, output = nullptr, error_output = nullptr, completion = nullptr;
   PPROC_THREAD_ATTRIBUTE_LIST attributes = nullptr;
   int result = 125;
   try {
@@ -116,12 +116,11 @@ int wmain(int argc, wchar_t **argv) {
     completion = CreateIoCompletionPort(INVALID_HANDLE_VALUE, nullptr, 0, 1); check(completion != nullptr);
     JOBOBJECT_ASSOCIATE_COMPLETION_PORT association = {}; association.CompletionKey = job; association.CompletionPort = completion;
     check(SetInformationJobObject(job, JobObjectAssociateCompletionPortInformation, &association, sizeof(association)));
-    SECURITY_ATTRIBUTES inheritable = {sizeof(inheritable), nullptr, TRUE};
-    null_file = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0, nullptr);
-    check(null_file != INVALID_HANDLE_VALUE);
+    // The broker supplies either NUL or its bounded, private diagnostic pipe for stderr.
+    check(DuplicateHandle(GetCurrentProcess(), GetStdHandle(STD_ERROR_HANDLE), GetCurrentProcess(), &error_output, 0, TRUE, DUPLICATE_SAME_ACCESS));
     check(DuplicateHandle(GetCurrentProcess(), GetStdHandle(STD_INPUT_HANDLE), GetCurrentProcess(), &input, 0, TRUE, DUPLICATE_SAME_ACCESS));
     check(DuplicateHandle(GetCurrentProcess(), GetStdHandle(STD_OUTPUT_HANDLE), GetCurrentProcess(), &output, 0, TRUE, DUPLICATE_SAME_ACCESS));
-    HANDLE handles[] = {input, output, null_file};
+    HANDLE handles[] = {input, output, error_output};
     SIZE_T size = 0;
     InitializeProcThreadAttributeList(nullptr, 4, 0, &size);
     attributes = static_cast<PPROC_THREAD_ATTRIBUTE_LIST>(HeapAlloc(GetProcessHeap(), 0, size));
@@ -135,7 +134,7 @@ int wmain(int argc, wchar_t **argv) {
     check(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, sizeof(handles), nullptr, nullptr));
     STARTUPINFOEXW startup = {}; startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    startup.StartupInfo.hStdInput = input; startup.StartupInfo.hStdOutput = output; startup.StartupInfo.hStdError = null_file;
+    startup.StartupInfo.hStdInput = input; startup.StartupInfo.hStdOutput = output; startup.StartupInfo.hStdError = error_output;
     startup.lpAttributeList = attributes;
     PROCESS_INFORMATION process = {};
     const std::wstring bootstrap = L"delete process.env.LOCALAPPDATA;import(require('node:url').pathToFileURL(process.argv[1]).href)";
@@ -149,7 +148,7 @@ int wmain(int argc, wchar_t **argv) {
     child = process.hProcess; thread = process.hThread;
     check(AssignProcessToJobObject(job, child));
     check(ResumeThread(thread) != static_cast<DWORD>(-1));
-    close_handle(input); close_handle(output); close_handle(null_file); close_handle(thread);
+    close_handle(input); close_handle(output); close_handle(error_output); close_handle(thread);
     ULONGLONG started = GetTickCount64();
     for (;;) {
       DWORD message = 0; ULONG_PTR key = 0; LPOVERLAPPED process_message = nullptr;
@@ -168,7 +167,7 @@ int wmain(int argc, wchar_t **argv) {
   // A suspended process which could not be assigned must also be terminated.
   if (child) { TerminateProcess(child, 125); WaitForSingleObject(child, 2000); }
   close_handle(job); close_handle(child); close_handle(thread); close_handle(parent);
-  close_handle(input); close_handle(output); close_handle(null_file);
+  close_handle(input); close_handle(output); close_handle(error_output);
   close_handle(completion);
   if (attributes) { DeleteProcThreadAttributeList(attributes); HeapFree(GetProcessHeap(), 0, attributes); }
   if (sid) FreeSid(sid);

@@ -5,8 +5,8 @@
   "status": "cross-compiled; native LPAC and Electron acceptance pending",
   "compiler": "official Zig 0.17.1 / x86_64-windows-gnu",
   "productCompiler": "MSVC on windows-2025",
-  "sourceSHA256": "9c0d8901ac0d152df413a0394374ff6a1e5e64157a88e5359260e51a2bec045f",
-  "crossBinarySHA256": "1bedbf28be67108f11f3181c1081751c438e906bc1e011e79116459f2e788bb0",
+  "sourceSHA256": "f88ee8dce0b577e9bc587769cf5790e163a51b93ea82eeb8f32e69d49742141e",
+  "crossBinarySHA256": "f5f0369fbdb3deb5669ed77b324e4111521d3dfa4883cf46129ffcb3674a9ac5",
   "nativePassed": false,
   "networkCapabilities": [],
   "unrestrictedFallback": false,
@@ -19,5 +19,14 @@
     "workerStartupPassed": false,
     "failure": "CreateProcessW ERROR_ENVVAR_NOT_FOUND (203)",
     "correction": "Binary cache handshake; OS-required LOCALAPPDATA is removed by a fixed bootstrap before any compiler/worker import"
+  },
+  "latestNativeRun": {
+    "runId": 46227397710,
+    "jobId": 141235423210,
+    "cacheLeasePassed": true,
+    "processCreationPassed": true,
+    "workerStartupPassed": false,
+    "exitCode": 2147483651,
+    "diagnosisPending": true
   }
 }
