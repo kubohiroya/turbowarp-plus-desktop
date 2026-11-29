@@ -24,18 +24,25 @@ await writeFile(fixture, JSON.stringify({source: {kind: 'github', repository: 'k
 const descriptor = JSON.parse(await readFile(path.join(root, 'dist-standard-extension-tools', process.arch, 'descriptor.json'), 'utf8'));
 assert.equal(descriptor.lock.platform, process.platform); assert.equal(descriptor.lock.arch, process.arch);
 if (process.platform === 'win32') {
-  const helper = path.join(root, 'dist-standard-extension-tools', process.arch, 'source-sandbox.exe');
+  const resources = process.env.TW_PLUS_SOURCE_BUILD_RESOURCES;
+  const helper = path.join(resources || path.join(root, 'dist-standard-extension-tools'),
+    ...(resources ? ['standard-extension-tools'] : []), process.arch, 'source-sandbox.exe');
   const probe = spawnSync(helper, ['--probe', executable],
     {env: {}, timeout: 3000, maxBuffer: 4096, windowsHide: true});
   const available = !probe.error && probe.status === 0 && probe.stdout.equals(Buffer.from('READY\n'));
-  let downloads = 0;
-  const {createStandardExtensionBuilder} = require('../src-main/standard-extension-source-build');
-  const builder = createStandardExtensionBuilder({isPackaged: false, executable,
-    cacheDirectory: path.join(output, 'availability-cache'), fetchTools: async () => { downloads++; throw new Error('Unexpected tool download'); }});
-  assert.equal(Boolean(builder), available, 'A runtime which cannot start within LPAC must not expose a source capability');
-  assert.equal(downloads, 0, 'Availability must not fetch the compiler');
+  const moduleRoot = process.env.TW_PLUS_SOURCE_BUILD_APP_ASAR || root;
+  const options = {isPackaged: Boolean(resources), resources, executable, cacheDirectory: path.join(output, 'availability-cache')};
+  // Electron itself resolves the final app.asar; the system Node cannot read packaged modules.
+  const factory = JSON.parse(execFileSync(executable, ['-e', `
+    let downloads=0;
+    const {createStandardExtensionBuilder}=require(${JSON.stringify(path.join(moduleRoot, 'src-main/standard-extension-source-build'))});
+    const builder=createStandardExtensionBuilder({...${JSON.stringify(options)},fetchTools:async()=>{downloads++;throw Error('Unexpected tool download')}});
+    console.log(JSON.stringify({available:Boolean(builder),downloads}));
+  `], {env: {ELECTRON_RUN_AS_NODE: '1'}, encoding: 'utf8', timeout: 5000, maxBuffer: 4096, windowsHide: true}));
+  assert.equal(factory.available, available, 'A runtime which cannot start within LPAC must not expose a source capability');
+  assert.equal(factory.downloads, 0, 'Availability must not fetch the compiler');
   const evidence = {platform: process.platform, arch: process.arch, available, capabilityMatchesRuntime: true,
-    toolDownloads: downloads, status: probe.status, error: probe.error?.code,
+    toolDownloads: factory.downloads, status: probe.status, error: probe.error?.code,
     stderr: probe.stderr?.toString().slice(0, 4096)};
   await writeFile(path.join(output, 'native-availability.json'), JSON.stringify(evidence, null, 2) + '\n');
   console.log(JSON.stringify(evidence));
