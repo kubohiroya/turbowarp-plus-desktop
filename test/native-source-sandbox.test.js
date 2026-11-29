@@ -121,9 +121,12 @@ test('the native backend denies external data, filesystem changes, subprocesses,
         write:denied(()=>fs.writeFileSync(${JSON.stringify(path.join(compiler, 'written'))},'x')),
         chmod:denied(()=>fs.chmodSync(${JSON.stringify(worker)},0o777)),
         signal:denied(()=>process.kill(${outside.pid},'SIGTERM')),
-        spawn:child.spawnSync(process.execPath,['-e','process.exit(0)']).error?.code??'allowed',
+        spawn:(()=>{process.stderr.write('CANARY:spawn\\n');
+          const result=child.spawnSync(process.execPath,['-e','process.exit(0)'],{stdio:'inherit'});
+          process.stderr.write('CANARY:spawn-done\\n');return result.error?.code??'allowed';})(),
         env:Object.keys(process.env).sort()};
       const connection=net.connect(${server.address().port},'127.0.0.1');
+      process.stderr.write('CANARY:network\\n');
       let finished=false;
       const deadline=setTimeout(()=>finish('ETIMEDOUT'),1500);
       const finish=network=>{if(finished)return;finished=true;clearTimeout(deadline);connection.destroy();results.network=network;

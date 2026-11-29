@@ -57,7 +57,7 @@ if (process.platform === 'win32') {
   const probe = path.join(directory, 'windows-registry-probe.exe');
   execFileSync('cl.exe', ['/nologo', '/std:c17', '/O2', '/GS-', '/Zl', '/W4', '/WX',
     path.join(root, 'test/fixtures/windows-registry-probe.c'), '/Fe:' + probe, '/Fo:' + probe + '.obj',
-    '/link', '/NODEFAULTLIB', '/ENTRY:probe_entry', '/SUBSYSTEM:CONSOLE', 'kernel32.lib', 'advapi32.lib'], {cwd: root, stdio: 'inherit'});
+    '/link', '/NODEFAULTLIB', '/ENTRY:probe_entry', '/SUBSYSTEM:WINDOWS', 'kernel32.lib', 'advapi32.lib'], {cwd: root, stdio: 'inherit'});
   environment.TW_PLUS_SOURCE_BUILD_REGISTRY_PROBE = probe;
   testFiles.push('test/windows-source-registry.test.js');
 }
