@@ -53,7 +53,7 @@ macOS/LinuxのRSS制限は観測後の終了であり、allocation時点の厳�
 | macOS arm64 | 実Electronのheadless native 5件、同梱runtimeの8件、新製品renderer/IPC/Loaderの保存再読込みが成功 | 配信asset/署名済み配布物の確認 |
 | macOS x64 | Rosettaの5件/既存8件に加え、物理Intel `macos-15-intel` の5件成功・skip 0 | 配信asset/署名済み配布物の確認 |
 | Linux x64 | 最終AppImage展開後のASAR/同梱Electronで5件成功・skip 0、4成果物hash一致 | 署名済み安定版・live配信 |
-| Windows x64 | MSVC helper生成・kernel cache lease成功。LPAC内Node初期化がWSAStartup 10107で停止 | 起動可能な境界設計、最終NSIS製品、profile容量・live配信 |
+| Windows x64 | 起動/compile候補は5件成功、persistent Environment拒否が不成立で撤回。能力0/取得0へ復帰 | registryReadなしで起動できる境界方式。最終NSISは未実施 |
 
 macOSの5件は、kernel lockの競合/親死亡復旧、main死亡時のworker停止、範囲外read/write/chmod・signal・process・network・環境漏洩の拒否、timeout/取消/出力/RSS制限、必要時取得からlocal/GitHub snapshotのcompile・共有・削除後再取得を含む。取得経路は固定archiveを返すテストbrokerであり、公開CDNからのlive取得成功を意味しない。Template commitは `13ff059a303963e583ca1d7a7f06ca158d05ae71`。arm64/x64の全4成果物hashは一致し、既存の公開Toolchain/製品検証の値とも一致した。
 
@@ -112,7 +112,7 @@ WSAStartupの初期化を通す候補として、MicrosoftのDeriveCapabilitySid
 
 追加のnative C canaryはCIだけで一意のfake credential registry keyを作成し、未隔離のpositive oracleで存在とread/write可能性を確認する。同じ製品helperのLPAC下では、LPAC token・registryRead 1個だけを検査し、そのprivate keyのread/writeと実ユーザーのpersistent Environment keyのreadを拒否できることを要求する。値の実データや本物の資格情報は読み取らない。fake keyはafter処理で削除する。既存の範囲外file・network・子process・環境変数・親死亡・取消/資源制限・compile/cache受け入れも保持する。native 6件がfail/skip 0にならなければ最終NSISの検証へ進めず、Windowsを対応済みにしない。
 
-このcapability変更は個別承認対象の未検証候補。クロスコンパイルの成功はWindowsでの起動・隔離成功ではない。採用可否は実OSの否定テスト結果で決める。失敗時はcapability変更をrevertしてWindowsの能力を停止し、source/作品/正常成果物を保持する。
+このcapability変更は個別承認後に実OSで検証し、否定テスト不成立のため不採用として撤回した。クロスコンパイルの成功だけをWindowsでの隔離成功とは扱わない。失敗時はcapability変更をrevertしてWindowsの能力を停止し、source/作品/正常成果物を保持する。
 
 参考: [MicrosoftのSID生成API](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-derivecapabilitysidsfromname)、[ChromiumのLPAC設計](https://chromium.googlesource.com/chromium/src/+/main/docs/design/sandbox.md)、[固定Electronのstdio初期化分岐](https://github.com/electron/electron/blob/v43.8.4/shell/app/node_main.cc#L189-L205)。
 
@@ -125,3 +125,5 @@ WSAStartupの初期化を通す候補として、MicrosoftのDeriveCapabilitySid
 [Windows CI 46231083259](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46231083259)（head 11d4c88fd8db4978da7a941d3c41cfde2b928f87）は5件成功・1件失敗・skip 0。Node起動、file/network/process/env拒否、親死亡、資源制限、実compile/cache再取得は通った。LPAC=1・registryReadだけ=1も確認でき、fake private keyのread/writeはERROR_ACCESS_DENIED（5）だったが、ホストのpersistent Environment keyをKEY_QUERY_VALUEで開く操作がERROR_SUCCESS（0）となった。実際の環境変数値や本物の資格情報は読み取っていない。
 
 これは採用条件の不成立であり、拒否テストを緩めずregistryReadをtokenから除去する。Windowsのfactoryは同じLPACで固定runtimeが起動できなければ取得前にnullを返す。候補の起動成功をWindows対応済みとは扱わない。全否定テストの成功条件を満たさないため最終NSISは開始しない。追加capability、通常token、host registry ACL変更へも進まない。Windowsの境界方式は未解決のためPR/Issueをopenで保持する。
+
+撤回後の[Windows CI 46231465583](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46231465583)（head e6fe2ffcddf13ee1d8fc299955b389724d003546）でavailable=false・capabilityMatchesRuntime=true・toolDownloads=0を確認した。LPAC=1、registryReadなしのtokenでprivate keyのread/writeとpersistent Environment keyのreadはいずれも拒否（5）に戻った。Node起動はWSAStartup 10107で停止するためWindows受け入れは未達で、全体の2成功・4失敗・skip 0を成功扱いしない。この最終結果追記はdocsのみで、撤回確認済みの実行codeを変更しない。

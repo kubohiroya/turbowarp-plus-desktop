@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "platform": "win32",
   "arch": "x64",
-  "status": "registryRead candidate rejected: host persistent environment key remained readable; capability removed",
+  "status": "Windows source capability disabled; registryRead candidate rejected and withdrawal verified",
   "compiler": "official Zig 0.17.1 / x86_64-windows-gnu",
   "productCompiler": "MSVC on windows-2025",
   "sourceSHA256": "14a5134240f50ad4a929621411d3050f88cac5a188bbd2eb79f3208d92f51c50",
@@ -21,29 +21,28 @@
     "correction": "Binary cache handshake; OS-required LOCALAPPDATA is removed by a fixed bootstrap before any compiler/worker import"
   },
   "latestNativeRun": {
-    "headSHA": "11d4c88fd8db4978da7a941d3c41cfde2b928f87",
-    "sourceSHA256": "ce9c71aa02291e6d2c67e4aeda4fcb3eb71a12a50628338805f5d0bcd2ae277e",
-    "runId": 46231083259,
-    "jobId": 141246799562,
-    "capabilities": [
-      "registryRead"
-    ],
+    "purpose": "Verify withdrawn capability remains unavailable; not Windows acceptance",
+    "runId": 46231465583,
+    "jobId": 141248006148,
+    "headSHA": "e6fe2ffcddf13ee1d8fc299955b389724d003546",
+    "available": false,
+    "capabilityMatchesRuntime": true,
+    "toolDownloads": 0,
     "tests": {
-      "passed": 5,
-      "failed": 1,
+      "passed": 2,
+      "failed": 4,
       "skipped": 0
     },
     "operations": {
       "appContainer": 1,
       "lpac": 1,
-      "onlyRegistryRead": 1,
+      "onlyRegistryRead": 0,
       "privateRead": 5,
       "privateWrite": 5,
-      "persistentEnvironmentRead": 0
+      "persistentEnvironmentRead": 5
     },
-    "positiveOracle": true,
     "actualCredentialValuesRead": false,
-    "nsisGatePassed": false
+    "failure": "WSAStartup 10107 without the rejected capability"
   },
   "availabilityProbe": "Starts the fixed actual Electron runtime in the same zero-capability LPAC; require exact READY LF before exposing the capability; never fetch the compiler",
   "references": [
@@ -128,8 +127,55 @@
   "currentPolicy": {
     "capabilities": [],
     "sourceCapability": "unavailable if actual runtime cannot start in the same LPAC",
-    "rollbackVerification": "pending native availability check",
+    "rollbackVerification": {
+      "purpose": "Verify withdrawn capability remains unavailable; not Windows acceptance",
+      "runId": 46231465583,
+      "jobId": 141248006148,
+      "headSHA": "e6fe2ffcddf13ee1d8fc299955b389724d003546",
+      "available": false,
+      "capabilityMatchesRuntime": true,
+      "toolDownloads": 0,
+      "tests": {
+        "passed": 2,
+        "failed": 4,
+        "skipped": 0
+      },
+      "operations": {
+        "appContainer": 1,
+        "lpac": 1,
+        "onlyRegistryRead": 0,
+        "privateRead": 5,
+        "privateWrite": 5,
+        "persistentEnvironmentRead": 5
+      },
+      "actualCredentialValuesRead": false,
+      "failure": "WSAStartup 10107 without the rejected capability"
+    },
     "hostRegistryAclModified": false,
     "nsisStarted": false
+  },
+  "rollbackRun": {
+    "purpose": "Verify withdrawn capability remains unavailable; not Windows acceptance",
+    "runId": 46231465583,
+    "jobId": 141248006148,
+    "headSHA": "e6fe2ffcddf13ee1d8fc299955b389724d003546",
+    "available": false,
+    "capabilityMatchesRuntime": true,
+    "toolDownloads": 0,
+    "tests": {
+      "passed": 2,
+      "failed": 4,
+      "skipped": 0
+    },
+    "operations": {
+      "appContainer": 1,
+      "lpac": 1,
+      "onlyRegistryRead": 0,
+      "privateRead": 5,
+      "privateWrite": 5,
+      "persistentEnvironmentRead": 5
+    },
+    "actualCredentialValuesRead": false,
+    "failure": "WSAStartup 10107 without the rejected capability"
   }
 }
