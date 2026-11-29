@@ -59,7 +59,7 @@ const builtFiles = await build({
     afterPack: async ({appOutDir, packager}) => {
       const resources = packager.getResourcesDir(appOutDir);
       const archive = path.join(resources, 'app.asar');
-      if (!crossBuild && target !== 'nsis') {
+      if (!crossBuild) {
         const executable = target === 'dmg' ? path.join(resources, '..', 'MacOS', packager.appInfo.productFilename) :
           path.join(appOutDir, target === 'nsis' ? packager.appInfo.productFilename + '.exe' : 'turbowarp-plus-desktop');
         const fuses = await getCurrentFuseWire(executable);
@@ -136,15 +136,9 @@ await fs.mkdir(staged, {recursive: true});
 await fs.copyFile(artifact, path.join(staged, name));
 await fs.writeFile(path.join(staged, 'SHA256SUMS'), `${hash.digest('hex')}  ${name}\n`);
 await fs.copyFile(buildInfoPath, path.join(staged, 'build-info.json'));
-if (await fs.access(path.join(desktop, 'dist-standard-extension-tool-assets')).then(() => true, () => false)) {
-  await fs.cp(path.join(desktop, 'dist-standard-extension-tool-assets'), path.join(staged, 'tool-assets'), {recursive: true});
-}
-if (await fs.access(path.join(desktop, 'dist-standard-extension-tools')).then(() => true, () => false)) {
-  await fs.cp(path.join(desktop, 'dist-standard-extension-tools'), path.join(staged, 'tool-descriptors'), {recursive: true});
-}
-if (await fs.access(path.join(desktop, 'dist/native-source-evidence')).then(() => true, () => false)) {
-  await fs.cp(path.join(desktop, 'dist/native-source-evidence'), path.join(staged, 'native-source-evidence'), {recursive: true});
-}
+await fs.cp(path.join(desktop, 'dist-standard-extension-tool-assets'), path.join(staged, 'tool-assets'), {recursive: true});
+await fs.cp(path.join(desktop, 'dist-standard-extension-tools'), path.join(staged, 'tool-descriptors'), {recursive: true});
+await fs.cp(path.join(desktop, 'dist/native-source-evidence'), path.join(staged, 'native-source-evidence'), {recursive: true});
 await fs.cp(path.join(renderer, 'notices'), path.join(staged, 'notices'), {recursive: true});
 for (const [source, name] of [
   ['LICENSE', 'LICENSE'],

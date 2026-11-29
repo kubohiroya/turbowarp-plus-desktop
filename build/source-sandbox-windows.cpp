@@ -1,0 +1,165 @@
+#define WIN32_LEAN_AND_MEAN
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+#include <windows.h>
+#include <userenv.h>
+#include <sddl.h>
+#include <aclapi.h>
+#include <filesystem>
+#include <string>
+#include <vector>
+using namespace std::string_literals;
+
+// The fixed application profile has no capabilities. It is shared rather than creating a profile per build.
+static const wchar_t *profile = L"TurboWarpPlus.StandardCompiler.v1";
+static void check(bool ok) { if (!ok) throw 125; }
+static void close_handle(HANDLE &handle) {
+  if (handle && handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
+  handle = nullptr;
+}
+
+static void access(const std::wstring &file, PSID sid, DWORD rights, ACCESS_MODE mode, DWORD inherit) {
+  PACL previous = nullptr, next = nullptr;
+  PSECURITY_DESCRIPTOR descriptor = nullptr;
+  check(GetNamedSecurityInfoW(file.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+    nullptr, nullptr, &previous, nullptr, &descriptor) == ERROR_SUCCESS);
+  EXPLICIT_ACCESSW entry = {};
+  entry.grfAccessPermissions = rights; entry.grfAccessMode = mode; entry.grfInheritance = inherit;
+  entry.Trustee.TrusteeForm = TRUSTEE_IS_SID; entry.Trustee.TrusteeType = TRUSTEE_IS_USER;
+  entry.Trustee.ptstrName = static_cast<LPWSTR>(sid);
+  DWORD error = SetEntriesInAclW(1, &entry, previous, &next);
+  if (error == ERROR_SUCCESS) error = SetNamedSecurityInfoW(const_cast<LPWSTR>(file.c_str()), SE_FILE_OBJECT,
+    DACL_SECURITY_INFORMATION, nullptr, nullptr, next, nullptr);
+  if (next) LocalFree(next);
+  if (descriptor) LocalFree(descriptor);
+  check(error == ERROR_SUCCESS);
+}
+
+static void readable_tree(const std::filesystem::path &root, PSID sid) {
+  size_t entries = 0;
+  check(!(GetFileAttributesW(root.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT));
+  access(root.wstring(), sid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, SET_ACCESS, NO_INHERITANCE);
+  for (const auto &item : std::filesystem::recursive_directory_iterator(root)) {
+    check(++entries <= 8192 && !(GetFileAttributesW(item.path().c_str()) & FILE_ATTRIBUTE_REPARSE_POINT));
+    check(item.is_directory() || item.is_regular_file());
+    access(item.path().wstring(), sid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, SET_ACCESS, NO_INHERITANCE);
+  }
+}
+
+static std::wstring quote(const std::wstring &value) {
+  check(value.find(L'"') == std::wstring::npos);
+  return L"\"" + value + L"\"";
+}
+
+int wmain(int argc, wchar_t **argv) {
+  PSID sid = nullptr;
+  HANDLE job = nullptr, parent = nullptr, child = nullptr, thread = nullptr, input = nullptr, output = nullptr, null_file = nullptr, completion = nullptr;
+  PPROC_THREAD_ATTRIBUTE_LIST attributes = nullptr;
+  int result = 125;
+  try {
+    check(argc == 7 || (argc == 2 && std::wstring(argv[1]) == L"--probe"));
+    // Requiring the LPAC creation attribute is intentional. A regular-token fallback is never attempted.
+    check(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "InitializeProcThreadAttributeList") != nullptr);
+    if (argc == 2) return 0;
+    std::filesystem::path runtime = std::filesystem::canonical(argv[1]);
+    std::filesystem::path compiler = std::filesystem::canonical(argv[2]);
+    std::filesystem::path worker = std::filesystem::canonical(argv[3]);
+    check(runtime.is_absolute() && compiler.is_absolute() && worker.parent_path() == compiler);
+    DWORD parent_pid = wcstoul(argv[4], nullptr, 10);
+    check(parent_pid > 0);
+    DWORD deadline_ms = wcstoul(argv[5], nullptr, 10);
+    size_t resident_limit = _wcstoui64(argv[6], nullptr, 10);
+    check(deadline_ms >= 1 && deadline_ms <= 120000 && resident_limit >= 1024 * 1024 && resident_limit <= 512ULL * 1024 * 1024);
+    parent = OpenProcess(SYNCHRONIZE, FALSE, parent_pid); check(parent != nullptr);
+    HRESULT created = CreateAppContainerProfile(profile, profile, profile, nullptr, 0, &sid);
+    if (created == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) check(SUCCEEDED(DeriveAppContainerSidFromAppContainerName(profile, &sid)));
+    else check(SUCCEEDED(created));
+    LPWSTR sid_text = nullptr, private_folder = nullptr;
+    check(ConvertSidToStringSidW(sid, &sid_text));
+    HRESULT folder_result = GetAppContainerFolderPath(sid_text, &private_folder);
+    LocalFree(sid_text); check(SUCCEEDED(folder_result));
+    // The LPAC may read its own empty profile but must not acquire a writable private filesystem.
+    access(private_folder, sid, 0, REVOKE_ACCESS, NO_INHERITANCE);
+    access(private_folder, sid, FILE_GENERIC_WRITE | DELETE | WRITE_DAC | WRITE_OWNER | FILE_DELETE_CHILD,
+      DENY_ACCESS, SUB_CONTAINERS_AND_OBJECTS_INHERIT);
+    CoTaskMemFree(private_folder);
+    readable_tree(compiler, sid);
+    access(runtime.wstring(), sid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, SET_ACCESS, NO_INHERITANCE);
+    const wchar_t *support[] = {L"ffmpeg.dll", L"libEGL.dll", L"libGLESv2.dll", L"icudtl.dat", L"snapshot_blob.bin", L"v8_context_snapshot.bin"};
+    for (const auto *file : support) {
+      auto item = runtime.parent_path() / file;
+      if (std::filesystem::exists(item)) {
+        check(!(GetFileAttributesW(item.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT));
+        access(item.wstring(), sid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, SET_ACCESS, NO_INHERITANCE);
+      }
+    }
+    job = CreateJobObjectW(nullptr, nullptr); check(job != nullptr);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS |
+      JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_PROCESS_TIME | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+    limits.BasicLimitInformation.ActiveProcessLimit = 1;
+    limits.BasicLimitInformation.PerProcessUserTimeLimit.QuadPart = 15LL * 10000000;
+    limits.ProcessMemoryLimit = resident_limit;
+    check(SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)));
+    completion = CreateIoCompletionPort(INVALID_HANDLE_VALUE, nullptr, 0, 1); check(completion != nullptr);
+    JOBOBJECT_ASSOCIATE_COMPLETION_PORT association = {}; association.CompletionKey = job; association.CompletionPort = completion;
+    check(SetInformationJobObject(job, JobObjectAssociateCompletionPortInformation, &association, sizeof(association)));
+    SECURITY_ATTRIBUTES inheritable = {sizeof(inheritable), nullptr, TRUE};
+    null_file = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0, nullptr);
+    check(null_file != INVALID_HANDLE_VALUE);
+    check(DuplicateHandle(GetCurrentProcess(), GetStdHandle(STD_INPUT_HANDLE), GetCurrentProcess(), &input, 0, TRUE, DUPLICATE_SAME_ACCESS));
+    check(DuplicateHandle(GetCurrentProcess(), GetStdHandle(STD_OUTPUT_HANDLE), GetCurrentProcess(), &output, 0, TRUE, DUPLICATE_SAME_ACCESS));
+    HANDLE handles[] = {input, output, null_file};
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(nullptr, 4, 0, &size);
+    attributes = static_cast<PPROC_THREAD_ATTRIBUTE_LIST>(HeapAlloc(GetProcessHeap(), 0, size));
+    check(attributes && InitializeProcThreadAttributeList(attributes, 4, 0, &size));
+    SECURITY_CAPABILITIES capabilities = {}; capabilities.AppContainerSid = sid;
+    DWORD lpac = PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT;
+    DWORD no_children = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
+    check(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capabilities, sizeof(capabilities), nullptr, nullptr));
+    check(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY, &lpac, sizeof(lpac), nullptr, nullptr));
+    check(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, &no_children, sizeof(no_children), nullptr, nullptr));
+    check(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, sizeof(handles), nullptr, nullptr));
+    STARTUPINFOEXW startup = {}; startup.StartupInfo.cb = sizeof(startup);
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = input; startup.StartupInfo.hStdOutput = output; startup.StartupInfo.hStdError = null_file;
+    startup.lpAttributeList = attributes;
+    PROCESS_INFORMATION process = {};
+    std::wstring command = quote(runtime.wstring()) + L" --max-old-space-size=128 " + quote(worker.wstring());
+    // Only the system directory and compiler settings are inherited. User PATH, HOME, tokens and project paths are absent.
+    wchar_t windows[MAX_PATH]; check(GetWindowsDirectoryW(windows, MAX_PATH) > 0);
+    std::wstring environment = L"ELECTRON_RUN_AS_NODE=1\0"s + L"RAYON_NUM_THREADS=2\0"s +
+      L"SystemRoot=" + windows + L"\0"s + L"UV_THREADPOOL_SIZE=2\0\0"s;
+    check(CreateProcessW(runtime.c_str(), command.data(), nullptr, nullptr, TRUE,
+      CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
+      environment.data(), compiler.c_str(), &startup.StartupInfo, &process));
+    child = process.hProcess; thread = process.hThread;
+    check(AssignProcessToJobObject(job, child));
+    check(ResumeThread(thread) != static_cast<DWORD>(-1));
+    close_handle(input); close_handle(output); close_handle(null_file); close_handle(thread);
+    ULONGLONG started = GetTickCount64();
+    for (;;) {
+      DWORD message = 0; ULONG_PTR key = 0; LPOVERLAPPED process_message = nullptr;
+      BOOL received = GetQueuedCompletionStatus(completion, &message, &key, &process_message, 20);
+      if (received && (message == JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT || message == JOB_OBJECT_MSG_JOB_MEMORY_LIMIT)) {
+        result = 123; break;
+      }
+      if (received && message == JOB_OBJECT_MSG_END_OF_PROCESS_TIME) { result = 124; break; }
+      if (WaitForSingleObject(parent, 0) == WAIT_OBJECT_0) { result = 125; break; }
+      if (GetTickCount64() - started >= deadline_ms) { result = 124; break; }
+      if (WaitForSingleObject(child, 0) == WAIT_OBJECT_0) {
+        DWORD exit_code = 125; check(GetExitCodeProcess(child, &exit_code)); result = static_cast<int>(exit_code); break;
+      }
+    }
+  } catch (...) { result = 125; }
+  // A suspended process which could not be assigned must also be terminated.
+  if (child) { TerminateProcess(child, 125); WaitForSingleObject(child, 2000); }
+  close_handle(job); close_handle(child); close_handle(thread); close_handle(parent);
+  close_handle(input); close_handle(output); close_handle(null_file);
+  close_handle(completion);
+  if (attributes) { DeleteProcThreadAttributeList(attributes); HeapFree(GetProcessHeap(), 0, attributes); }
+  if (sid) FreeSid(sid);
+  return result;
+}

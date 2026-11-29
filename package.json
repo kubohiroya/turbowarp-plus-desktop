@@ -96,6 +96,13 @@
       {
         "from": "art/icon.svg",
         "to": "icon.svg"
+      },
+      {
+        "from": "dist-standard-extension-tools",
+        "to": "standard-extension-tools",
+        "filter": [
+          "${arch}/**/*"
+        ]
       }
     ],
     "win": {
@@ -178,15 +185,6 @@
           "role": "Editor",
           "mimeType": "application/x.scratch.sb"
         }
-      ],
-      "extraResources": [
-        {
-          "from": "dist-standard-extension-tools",
-          "to": "standard-extension-tools",
-          "filter": [
-            "${arch}/**/*"
-          ]
-        }
       ]
     },
     "mas": {
@@ -245,16 +243,7 @@
           "mimeType": "application/x.scratch.sb"
         }
       ],
-      "syncDesktopName": true,
-      "extraResources": [
-        {
-          "from": "dist-standard-extension-tools",
-          "to": "standard-extension-tools",
-          "filter": [
-            "${arch}/**/*"
-          ]
-        }
-      ]
+      "syncDesktopName": true
     },
     "snap": {
       "summary": "Scratch mod with a compiler, dark mode, a bunch of addons, and more.",

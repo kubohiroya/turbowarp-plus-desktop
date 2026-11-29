@@ -21,7 +21,7 @@ function packageDirectory (name, from) {
 }
 
 async function prepare (platform, arch) {
-  if (!['darwin', 'linux'].includes(platform) || !['arm64', 'x64'].includes(arch) ||
+  if (!['darwin', 'linux', 'win32'].includes(platform) || !['arm64', 'x64'].includes(arch) ||
       (platform !== 'darwin' && arch !== 'x64')) throw new Error('Unsupported compiler target');
   const target = path.join(desktop, 'dist-standard-extension-compiler', arch);
   const root = packageDirectory(toolchain, desktop);
@@ -65,7 +65,7 @@ async function prepare (platform, arch) {
     await install(manifest, root, config.dependencies[manifest]);
     if (config.dependencies['@noble/hashes']) await install('@noble/hashes', root, config.dependencies['@noble/hashes']);
     await install('rolldown', root, config.dependencies.rolldown);
-    const binding = platform === 'darwin' ? `darwin-${arch}` : `linux-${arch}-gnu`;
+    const binding = platform === 'darwin' ? `darwin-${arch}` : platform === 'linux' ? `linux-${arch}-gnu` : `win32-${arch}-msvc`;
     await install('@rolldown/binding-' + binding, packageDirectory('rolldown', root), config.dependencies.rolldown);
     await cp(path.join(desktop, 'src-main/standard-extension-worker.mjs'), path.join(target, 'worker.mjs'));
     const observed = payloadTools.inspectPayload(target);
@@ -82,8 +82,6 @@ async function prepare (platform, arch) {
 
 export async function prepareDistribution (payload) {
   const lock = JSON.parse(await readFile(path.join(payload, 'compiler-lock.json'), 'utf8'));
-  if (!['darwin', 'linux'].includes(lock.platform)) throw new Error('The Linux tools PR does not enable Windows');
-  if (lock.platform === 'linux' && (process.platform !== 'linux' || process.arch !== lock.arch)) throw new Error('Build Linux tools on their native target');
   payloadTools.verifyPayload(payload, lock.arch, lock.platform);
   const target = path.join(desktop, 'dist-standard-extension-tools', lock.arch);
   const assets = path.join(desktop, 'dist-standard-extension-tool-assets');
@@ -99,21 +97,46 @@ export async function prepareDistribution (payload) {
   download.url = `https://github.com/kubohiroya/turbowarp-plus-desktop/releases/download/toolchains-v1/${filename}`;
   const descriptor = cacheTools.validateDescriptor({formatVersion: 1, lock, download}, lock.platform, lock.arch);
   await writeFile(path.join(target, 'descriptor.json'), JSON.stringify(descriptor) + '\n');
-  for (const [name, source] of [['source-cache-lock', 'source-cache-lock.c'],
-    ['source-sandbox', lock.platform === 'darwin' ? 'source-sandbox-macos.c' : 'source-sandbox-linux.c']]) {
-    const helper = path.join(target, name);
+  const cacheLock = path.join(target, lock.platform === 'win32' ? 'source-cache-lock.exe' : 'source-cache-lock');
+  const cacheSource = path.join(desktop, 'build/source-cache-lock.c');
+  if (lock.platform === 'win32' && process.platform === 'win32') {
+    execFileSync('cl.exe', ['/nologo', '/O2', '/MT', cacheSource, '/Fe:' + cacheLock,
+      '/Fo:' + path.join(target, 'source-cache-lock.obj')], {stdio: 'inherit'});
+  } else if (lock.platform === 'win32') {
+    throw new Error('Build the Windows compiler resources on Windows with MSVC');
+  } else {
     execFileSync('cc', ['-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
-      ...(lock.platform === 'darwin' ? ['-arch', lock.arch === 'x64' ? 'x86_64' : 'arm64'] : []),
-      path.join(desktop, 'build', source), '-o', helper], {stdio: 'inherit'});
-    const file = name === 'source-cache-lock' ? 'cache-lock.json' : 'sandbox-lock.json';
-    await writeFile(path.join(target, file), JSON.stringify({formatVersion: 1, file: name,
-      sha256: createHash('sha256').update(await readFile(helper)).digest('hex')}) + '\n');
+      ...(lock.platform === 'darwin' ? ['-arch', lock.arch === 'x64' ? 'x86_64' : 'arm64'] : []), cacheSource, '-o', cacheLock], {stdio: 'inherit'});
+  }
+  await rm(path.join(target, 'source-cache-lock.obj'), {force: true});
+  const cacheHash = createHash('sha256').update(await readFile(cacheLock)).digest('hex');
+  await writeFile(path.join(target, 'cache-lock.json'), JSON.stringify({formatVersion: 1,
+    file: path.basename(cacheLock), sha256: cacheHash}) + '\n');
+  {
+    const windows = lock.platform === 'win32';
+    const helper = path.join(target, windows ? 'source-sandbox.exe' : 'source-sandbox');
+    const source = path.join(desktop, 'build', windows ? 'source-sandbox-windows.cpp' :
+      lock.platform === 'darwin' ? 'source-sandbox-macos.c' : 'source-sandbox-linux.c');
+    if (windows && process.platform === 'win32') {
+      execFileSync('cl.exe', ['/nologo', '/std:c++17', '/EHsc', '/O2', '/MT', source, '/Fe:' + helper,
+        '/Fo:' + path.join(target, 'source-sandbox.obj'), '/link', 'userenv.lib', 'advapi32.lib', 'ole32.lib'], {stdio: 'inherit'});
+    } else if (windows) {
+      throw new Error('Build the Windows sandbox on Windows with MSVC');
+    } else if (lock.platform === 'darwin') {
+      execFileSync('cc', ['-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
+        '-arch', lock.arch === 'x64' ? 'x86_64' : 'arm64', source, '-o', helper], {stdio: 'inherit'});
+    } else {
+      if (process.platform !== 'linux' || process.arch !== lock.arch) throw new Error('Build the Linux sandbox on its native target');
+      execFileSync('cc', ['-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', source, '-o', helper], {stdio: 'inherit'});
+    }
+    await writeFile(path.join(target, 'sandbox-lock.json'), JSON.stringify({formatVersion: 1,
+      file: path.basename(helper), sha256: createHash('sha256').update(await readFile(helper)).digest('hex')}) + '\n');
+    await rm(path.join(target, 'source-sandbox.obj'), {force: true});
   }
   return {descriptor, filename};
 }
 
 export default async function beforePack ({electronPlatformName, arch, targets}) {
-  if (!['darwin', 'linux'].includes(electronPlatformName)) return;
   if (targets.some(target => target.name === 'mas' || target.name === 'mas-dev')) return;
   const {Arch} = await import('electron-builder');
   await prepare(electronPlatformName, Arch[arch]);

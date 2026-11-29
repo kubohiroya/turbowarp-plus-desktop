@@ -148,7 +148,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.verification == 'package' && inputs.package_platform == 'linux' && '[{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]' || inputs.verification == 'package' && inputs.package_platform == 'windows' && '[{"os":"windows","runner":"ubuntu-24.04","arch":"x64","target":"nsis"}]' || inputs.verification == 'package' && '[{"os":"windows","runner":"ubuntu-24.04","arch":"x64","target":"nsis"},{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]' || '[{"os":"macos","runner":"macos-15","arch":"arm64","target":"dmg"},{"os":"windows","runner":"ubuntu-24.04","arch":"x64","target":"nsis"},{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]') }}
+        include: ${{ fromJSON(inputs.verification == 'package' && inputs.package_platform == 'linux' && '[{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]' || inputs.verification == 'package' && inputs.package_platform == 'windows' && '[{"os":"windows","runner":"windows-2025","arch":"x64","target":"nsis"}]' || inputs.verification == 'package' && '[{"os":"windows","runner":"windows-2025","arch":"x64","target":"nsis"},{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]' || '[{"os":"macos","runner":"macos-15","arch":"arm64","target":"dmg"},{"os":"windows","runner":"windows-2025","arch":"x64","target":"nsis"},{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]') }}
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       GIT_TERMINAL_PROMPT: '0'
@@ -167,6 +167,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: matrix.os == 'windows'
       - name: Read the Desktop Editor pin
         id: editor
         working-directory: desktop
@@ -195,7 +197,6 @@ jobs:
         run: npm ci --no-audit --no-fund --foreground-scripts --timing
         timeout-minutes: 12
       - uses: actions/checkout@v4
-        if: matrix.os != 'windows'
         with:
           repository: kubohiroya/turbowarp-extension-template
           ref: 13ff059a303963e583ca1d7a7f06ca158d05ae71
@@ -226,14 +227,6 @@ jobs:
           npm run fetch
           npm run webpack:prod
           npm run webpack:plus -- ../editor ../scratch-gui
-      - name: Install Wine for the NSIS uninstaller build
-        if: matrix.target == 'nsis'
-        run: |
-          # Avoid the slow regional EC2 mirror when installing Wine's large packages.
-          printf '%s\n' 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
-          sudo dpkg --add-architecture i386
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends wine wine64 wine32:i386 xvfb xauth
       - name: Package and verify the development artifact
         working-directory: desktop
         env:
@@ -241,12 +234,7 @@ jobs:
           ARCH: ${{ matrix.arch }}
           TW_PLUS_SOURCE_PRODUCT_TEMPLATE: ${{ github.workspace }}/source-template
         run: |
-          package=(node scripts/package-development.mjs "$TARGET" "$ARCH" ../editor/site/source.json)
-          if [[ "$TARGET" == "nsis" ]]; then
-            xvfb-run -a "${package[@]}"
-          else
-            "${package[@]}"
-          fi
+          node scripts/package-development.mjs "$TARGET" "$ARCH" ../editor/site/source.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

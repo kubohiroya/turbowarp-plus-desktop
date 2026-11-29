@@ -1,0 +1,15 @@
+{
+  "formatVersion": 1,
+  "platform": "win32",
+  "arch": "x64",
+  "status": "cross-compiled; native LPAC and Electron acceptance pending",
+  "compiler": "official Zig 0.17.1 / x86_64-windows-gnu",
+  "productCompiler": "MSVC on windows-2025",
+  "sourceSHA256": "93c2dab53bb8cdceb090ee03eb68be78facddf2f47589a3bef6a06d00eb6aec4",
+  "crossBinarySHA256": "108a550d889fcee55c9b61847018595ee8aff300f91a7b8347b1c31c153061fa",
+  "nativePassed": false,
+  "networkCapabilities": [],
+  "unrestrictedFallback": false,
+  "profile": "one fixed application-owned profile; no per-job growth",
+  "parentDeath": "native supervisor plus JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE"
+}
