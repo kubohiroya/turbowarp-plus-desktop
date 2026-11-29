@@ -42,7 +42,8 @@ if (oldEditor) {
 }
 assert.equal(buildInfo.editorRevision, oldEditor ?? pin, 'The product must use the current pinned Editor');
 const loader = buildInfo.familyNotices.packages.find(name => name.startsWith('@kubohiroya/turbowarp-extension-loader@'));
-assert.ok(loader?.endsWith('@0.17.0') || loader?.endsWith('@0.18.0'), 'Update the verifier for an unverified Loader contract');
+const expectedBuildRecords = loader?.endsWith('@0.18.0') || loader?.endsWith('@0.18.1');
+assert.ok(loader?.endsWith('@0.17.0') || expectedBuildRecords, 'Update the verifier for an unverified Loader contract');
 const overlays = [];
 for (const name of ['config/feature-flags.js', 'src-main/standard-extension-source-build.js',
     'src-main/github-extension-source-jobs.js', 'src-main/github-source-fetch.js', 'src-preload/editor.js']) {
@@ -65,7 +66,7 @@ await writeFile(path.join(entry, 'package.json'), JSON.stringify({name: 'source-
 await cp(path.join(root, 'test/fixtures/source-product-main.cjs'), path.join(entry, 'main.cjs'));
 const zipModule = createRequire(path.join(root, 'package.json')).resolve('@turbowarp/jszip');
 await writeFile(path.join(resources, 'source-verification-config.json'), JSON.stringify({stage, overlays, zipModule,
-    liveGitHub: process.env.TW_PLUS_SOURCE_PRODUCT_LIVE_GITHUB === '1', expectedBuildRecords: loader.endsWith('@0.18.0')}));
+    liveGitHub: process.env.TW_PLUS_SOURCE_PRODUCT_LIVE_GITHUB === '1', expectedBuildRecords}));
 await asar.createPackage(entry, path.join(resources, 'app.asar'));
 const env = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE'].filter(name => process.env[name] !== undefined)
     .map(name => [name, process.env[name]]));
