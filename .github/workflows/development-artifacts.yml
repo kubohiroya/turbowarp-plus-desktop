@@ -6,12 +6,17 @@ on:
       verification:
         description: Verification scope
         type: choice
-        options: [full, native, d3]
+        options: [full, native, d3, package]
         default: full
       native_platform:
         description: Native source host
         type: choice
         options: [all, linux, windows, intel]
+        default: all
+      package_platform:
+        description: Final distribution host (package scope)
+        type: choice
+        options: [linux, windows, all]
         default: all
   pull_request:
     paths:
@@ -81,7 +86,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   source-intel:
-    if: inputs.verification != 'native' && inputs.verification != 'd3'
+    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package'
     name: Native source / macOS Intel
     runs-on: macos-15-intel
     timeout-minutes: 20
@@ -121,7 +126,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   source-capability:
-    if: inputs.verification != 'native' && inputs.verification != 'd3'
+    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package'
     name: Source capability / ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -143,19 +148,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos
-            runner: macos-15
-            arch: arm64
-            target: dmg
-          - os: windows
-            runner: ubuntu-24.04
-            arch: x64
-            target: nsis
-          - os: linux
-            runner: ubuntu-24.04
-            arch: x64
-            target: AppImage
+        include: ${{ fromJSON(inputs.verification == 'package' && inputs.package_platform == 'linux' && '[{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]' || inputs.verification == 'package' && inputs.package_platform == 'windows' && '[{"os":"windows","runner":"ubuntu-24.04","arch":"x64","target":"nsis"}]' || inputs.verification == 'package' && '[{"os":"windows","runner":"ubuntu-24.04","arch":"x64","target":"nsis"},{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]' || '[{"os":"macos","runner":"macos-15","arch":"arm64","target":"dmg"},{"os":"windows","runner":"ubuntu-24.04","arch":"x64","target":"nsis"},{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]') }}
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       GIT_TERMINAL_PROMPT: '0'
@@ -199,7 +192,8 @@ jobs:
           persist-credentials: false
       - name: Install locked Desktop dependencies
         working-directory: desktop
-        run: npm ci --no-audit --no-fund
+        run: npm ci --no-audit --no-fund --foreground-scripts --timing
+        timeout-minutes: 12
       - uses: actions/checkout@v4
         if: matrix.os != 'windows'
         with:
@@ -254,8 +248,13 @@ jobs:
             "${package[@]}"
           fi
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: desktop-development-${{ matrix.os }}-${{ matrix.arch }}-${{ matrix.target }}
-          path: desktop/dist/development-artifact/
-          if-no-files-found: error
+          path: |
+            desktop/dist/development-artifact/
+            desktop/dist/native-source-evidence/
+            desktop/dist-standard-extension-tool-assets/
+            desktop/dist-standard-extension-tools/
+          if-no-files-found: warn
           retention-days: 14

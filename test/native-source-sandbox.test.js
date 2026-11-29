@@ -7,9 +7,11 @@ const os = require('node:os');
 const path = require('node:path');
 const {test} = require('node:test');
 const {setTimeout: delay} = require('node:timers/promises');
-const {runSourceWorker, createStandardExtensionBuilder} = require('../src-main/standard-extension-source-build');
-const {openDirectory, readDevelopmentFile} = require('../src-main/local-extension-development');
-const {acquireCacheLock} = require('../src-main/standard-extension-cache-lock');
+const productRoot = process.env.TW_PLUS_SOURCE_BUILD_APP_ASAR || path.resolve(__dirname, '..');
+const productModule = name => require.resolve(path.join(productRoot, 'src-main', name));
+const {runSourceWorker, createStandardExtensionBuilder} = require(productModule('standard-extension-source-build'));
+const {openDirectory, readDevelopmentFile} = require(productModule('local-extension-development'));
+const {acquireCacheLock} = require(productModule('standard-extension-cache-lock'));
 
 const executable = process.env.TW_PLUS_SOURCE_BUILD_ELECTRON;
 const required = process.env.TW_PLUS_SOURCE_BUILD_REQUIRED === '1';
@@ -33,7 +35,7 @@ test('the kernel cache lease rejects other processes and is released when its ow
     await assert.rejects(acquireCacheLock(helper, filename), {code: 'LOCAL_EXTENSION_SOURCE_BUSY'});
     await first.release();
     const parent = spawn(process.execPath, ['-e', `
-      require(${JSON.stringify(require.resolve('../src-main/standard-extension-cache-lock'))})
+      require(${JSON.stringify(productModule('standard-extension-cache-lock'))})
         .acquireCacheLock(${JSON.stringify(helper)},${JSON.stringify(filename)}).then(()=>console.log('READY'));
     `], {env: {ELECTRON_RUN_AS_NODE: '1'}, stdio: ['ignore', 'pipe', 'pipe']});
     t.after(() => parent.kill('SIGKILL'));
@@ -69,7 +71,7 @@ test('the operating system supervisor terminates a worker when its JavaScript ow
           child.stdout.on('data',chunk=>process.stdout.write(chunk));
         }
         return child;};
-      require(${JSON.stringify(require.resolve('../src-main/standard-extension-source-build'))})
+      require(${JSON.stringify(productModule('standard-extension-source-build'))})
         .runSourceWorker(${JSON.stringify(options)},'[]',new AbortController().signal,
           {diagnostics:value=>console.error(JSON.stringify(value))}).catch(()=>{});
     `], {env: {ELECTRON_RUN_AS_NODE: '1'}, stdio: ['ignore', 'pipe', 'pipe']});

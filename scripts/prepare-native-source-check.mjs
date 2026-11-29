@@ -31,7 +31,7 @@ const include = key => {
   }
 };
 const devDependencies = {};
-for (const name of ['@kubohiroya/sb3-toolchain', 'electron', '@electron/fuses']) {
+for (const name of ['@kubohiroya/sb3-toolchain', 'electron', '@electron/fuses', '@electron/asar']) {
   const key = resolve(name); include(key); devDependencies[name] = full.packages[key].version;
 }
 const directory = path.join(root, 'dist/native-check-dependencies');

@@ -89,3 +89,11 @@ OS境界だけの再検証は、既存配布物workflowの `verification=native`
 根拠: [Landlock仕様](https://www.kernel.org/doc/html/latest/userspace-api/landlock.html)、[MicrosoftのLPAC作成仕様](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer)、[GitHubのIntel runner仕様](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)。
 
 Linuxの[限定CI 46226626855](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46226626855)では、公式Electron 43.8.4のRunAsNodeとnative helperで拒否canary、親死亡、取消/制限、必要時取得、local/GitHub snapshot compile、cache削除・再取得の5件が成功した。全4成果物hashは物理Intel/arm64/Rosettaと一致。初回archiveは10,156,386 bytes、payloadは25,445,179 bytes、lock込みcacheは25,488,621 bytes、一時領域は論理file bytesで35,645,007。再build/別拡張の追加取得と専用Node取得は0。短いworkerのRSSはsamplingで見逃すため観測値を真のpeakとして扱わない。修正前に失敗したAppImage全体jobの成功を代用するものではなく、最終製品受け入れは残条件とする。
+
+### 最終配布物からの検証候補（2026-11-29）
+
+AppImageは固定のextract操作、NSISはlock済みbuilderの7zipで展開し、installer自体は起動しない。展開後のRunAsNode fuse、全top-level main JS、renderer build-info、compiler未同梱、同時生成descriptorとhelper hashを照合する。その配布物のElectronをテストhostにも使い、app.asar内のbroker/cache実装でnative受け入れ、必要時取得、local/GitHub compile、全4成果物hash、cache削除後の再取得を確認する。取得先は引き続き固定archive fixtureで、CDN live取得とは区別する。署名済み安定版の検証を済ませた意味ではない。
+
+ローカルではmacOS arm64の公式ElectronとASAR fixtureでnative 5件・fail/skip 0、および梱包後helper改変の拒否が成功した。これはLinux AppImage/Windows NSIS実物の成功ではない。回帰harnessからのNODE_TEST_CONTEXT継承によるnested testのskipを除去し、外側sandboxがloopback対照サーバーを拒否した試行は成功結果に含めない。実OSの配布物検証は `verification=package` と `package_platform=linux/windows` で一方ずつ実行し、従来のmacOS検証を繰り返さない。Windowsの依存install停止の切り分け用にforeground scriptログと12分のstep上限も設ける。失敗時も残るnative証跡をuploadする。
+
+切り戻しは検証script/CI設定のcommitをrevertする。source・作品・正常成果物に変更はなく、機能全体の停止は既存の明示0を用いる。配布物CIの完了前は最終配布物を検証済みにしない。
