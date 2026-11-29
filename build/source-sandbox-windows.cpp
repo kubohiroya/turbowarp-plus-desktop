@@ -13,7 +13,7 @@
 #include <stdio.h>
 using namespace std::string_literals;
 
-// The fixed application profile has no capabilities. It is shared rather than creating a profile per build.
+// The shared profile has no network/COM capabilities. The token has only the fixed registryRead SID.
 static const wchar_t *profile = L"TurboWarpPlus.StandardCompiler.v1";
 static void check_at(bool ok, int line) {
   if (!ok) { fprintf(stderr, "SANDBOX_WINDOWS:%d:error=%lu\n", line, GetLastError()); throw 125; }
@@ -23,6 +23,24 @@ static void close_handle(HANDLE &handle) {
   if (handle && handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
   handle = nullptr;
 }
+
+struct RegistryCapability {
+  PSID *groups = nullptr, *sids = nullptr;
+  DWORD group_count = 0, sid_count = 0;
+  SID_AND_ATTRIBUTES entry = {};
+  void initialize() {
+    using Derive = BOOL (WINAPI *)(LPCWSTR, PSID **, DWORD *, PSID **, DWORD *);
+    auto derive = reinterpret_cast<Derive>(GetProcAddress(GetModuleHandleW(L"kernelbase.dll"), "DeriveCapabilitySidsFromName"));
+    check(derive && derive(L"registryRead", &groups, &group_count, &sids, &sid_count));
+    check(sid_count == 1 && IsValidSid(sids[0]));
+    entry = {sids[0], SE_GROUP_ENABLED};
+  }
+  ~RegistryCapability() {
+    if (groups) for (DWORD i = 0; i < group_count; ++i) LocalFree(groups[i]);
+    if (sids) for (DWORD i = 0; i < sid_count; ++i) LocalFree(sids[i]);
+    LocalFree(groups); LocalFree(sids);
+  }
+};
 
 static void access(const std::wstring &file, PSID sid, DWORD rights, ACCESS_MODE mode, DWORD inherit) {
   PACL previous = nullptr, next = nullptr;
@@ -125,7 +143,10 @@ int wmain(int argc, wchar_t **argv) {
     InitializeProcThreadAttributeList(nullptr, 4, 0, &size);
     attributes = static_cast<PPROC_THREAD_ATTRIBUTE_LIST>(HeapAlloc(GetProcessHeap(), 0, size));
     check(attributes && InitializeProcThreadAttributeList(attributes, 4, 0, &size));
+    // Winsock initialization needs Windows registry catalogue access; this does not add a network capability.
+    RegistryCapability registry; registry.initialize();
     SECURITY_CAPABILITIES capabilities = {}; capabilities.AppContainerSid = sid;
+    capabilities.Capabilities = &registry.entry; capabilities.CapabilityCount = 1;
     DWORD lpac = PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT;
     DWORD no_children = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
     check(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capabilities, sizeof(capabilities), nullptr, nullptr));
@@ -137,10 +158,10 @@ int wmain(int argc, wchar_t **argv) {
     startup.StartupInfo.hStdInput = input; startup.StartupInfo.hStdOutput = output; startup.StartupInfo.hStdError = error_output;
     startup.lpAttributeList = attributes;
     PROCESS_INFORMATION process = {};
-    // Availability requires the actual Electron runtime to start within the same zero-capability LPAC.
+    // Availability requires the actual Electron runtime to start within the same fixed LPAC policy.
     const std::wstring bootstrap = probing ? L"delete process.env.LOCALAPPDATA;process.stdout.write('READY\\n')" :
       L"delete process.env.LOCALAPPDATA;import(require('node:url').pathToFileURL(process.argv[1]).href)";
-    std::wstring command = quote(runtime.wstring()) + L" --max-old-space-size=128 --eval " + quote(bootstrap);
+    std::wstring command = quote(runtime.wstring()) + L" --no-stdio-init --max-old-space-size=128 --eval " + quote(bootstrap);
     if (!probing) command += L" " + quote(worker.wstring());
     // The OS-only profile locator is removed before the compiler import. PATH, HOME, tokens and project paths are absent.
     std::wstring environment = L"ELECTRON_RUN_AS_NODE=1\0"s + L"LOCALAPPDATA=" + local_app_data + L"\0"s + L"RAYON_NUM_THREADS=2\0"s +

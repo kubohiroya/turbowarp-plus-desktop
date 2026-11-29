@@ -51,7 +51,17 @@ const environment = {...process.env, ELECTRON_RUN_AS_NODE: '1', TW_PLUS_SOURCE_B
   TW_PLUS_SOURCE_BUILD_REQUIRED: '1', TW_PLUS_SOURCE_BUILD_TEMPLATE: fixture,
   TW_PLUS_SOURCE_BUILD_EVIDENCE: path.join(output, 'native')};
 delete environment.NODE_TEST_CONTEXT;
-const acceptance = spawnSync(executable, ['--test', '--test-reporter=tap', 'test/native-source-sandbox.test.js'],
+const testFiles = ['test/native-source-sandbox.test.js'];
+if (process.platform === 'win32') {
+  const directory = path.join(root, 'dist/native-test-tools'); await mkdir(directory, {recursive: true});
+  const probe = path.join(directory, 'windows-registry-probe.exe');
+  execFileSync('cl.exe', ['/nologo', '/std:c17', '/O2', '/MT', '/W4', '/WX',
+    path.join(root, 'test/fixtures/windows-registry-probe.c'), '/Fe:' + probe, '/Fo:' + probe + '.obj',
+    '/link', 'advapi32.lib'], {cwd: root, stdio: 'inherit'});
+  environment.TW_PLUS_SOURCE_BUILD_REGISTRY_PROBE = probe;
+  testFiles.push('test/windows-source-registry.test.js');
+}
+const acceptance = spawnSync(executable, ['--test', '--test-reporter=tap', ...testFiles],
   {cwd: root, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 2 * 1024 * 1024, timeout: 180_000,
     env: environment});
 const transcript = acceptance.stdout?.toString() || '';
@@ -61,4 +71,4 @@ const count = name => Number([...transcript.matchAll(new RegExp('^# ' + name + '
 const summary = {passed: count('pass'), failed: count('fail'), skipped: count('skipped')};
 await writeFile(path.join(output, 'native-summary.json'), JSON.stringify(summary, null, 2) + '\n');
 assert.equal(acceptance.status, 0, 'Native source acceptance failed');
-assert.ok(summary.passed >= 5); assert.equal(summary.failed, 0); assert.equal(summary.skipped, 0);
+assert.ok(summary.passed >= (process.platform === 'win32' ? 6 : 5)); assert.equal(summary.failed, 0); assert.equal(summary.skipped, 0);

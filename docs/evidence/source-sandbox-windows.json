@@ -77,5 +77,18 @@
     "elapsedMinutes": 45,
     "configuredTimeoutMinutes": 45,
     "nsisAcceptanceReached": false
+  },
+  "proposedStartupPolicy": {
+    "status": "unverified review proposal; do not mark Windows supported",
+    "capabilities": [
+      "registryRead"
+    ],
+    "networkCapabilities": [],
+    "comCapabilities": [],
+    "capabilityCaveat": "Resource ACLs determine the actual read/write reach; this is not a system-key-only or universally read-only grant",
+    "sourceSHA256": "5e8fee7c679f595b06eafa52721beb5bb5451a4167dffddfe9829ab14e51dfd6",
+    "newAcceptance": "Native LPAC/exact capability check plus denial of host private registry read/write and persistent environment read, with an unconfined positive oracle",
+    "unrestrictedFallback": false,
+    "hostRegistryAclMutation": false
   }
 }
