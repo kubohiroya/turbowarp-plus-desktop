@@ -79,6 +79,14 @@ const builtFiles = await build({
           stdio: 'inherit',
           timeout: 60_000
         });
+        if (process.env.TW_PLUS_SOURCE_PRODUCT_TEMPLATE) {
+          execFileSync(process.execPath, ['scripts/verify-source-product.mjs'], {
+            cwd: desktop,
+            env: {...process.env, TW_PLUS_SOURCE_PRODUCT_APP: path.resolve(resources, '../..'),
+              TW_PLUS_SOURCE_PRODUCT_EVIDENCE: path.join(output, 'source-product-evidence.json')},
+            stdio: 'inherit', timeout: 210_000
+          });
+        }
       }
       if (crossBuild) {
         assert.ok(!asar.listPackage(archive).some(filename => filename.endsWith('.node')),

@@ -7,9 +7,38 @@ const path = require('node:path');
 const {spawn} = require('node:child_process');
 const {setTimeout: delay} = require('node:timers/promises');
 const {test} = require('node:test');
+const {EventEmitter} = require('node:events');
+const {createRequire} = require('node:module');
+const vm = require('node:vm');
 const {openDirectory, readDevelopmentFile} = require('../src-main/local-extension-development');
 const {createStandardExtensionBuilder, readSourceSnapshot, runSourceWorker, validateDiagnostics} = require('../src-main/standard-extension-source-build');
 const {inspectPayload, verifyPayload, verifyBuildReceipt} = require('../src-main/standard-extension-payload');
+
+test('a synchronously refused memory sampler terminates the worker and clears its resource monitors', async () => {
+  const filename = require.resolve('../src-main/standard-extension-source-build');
+  const source = await fs.readFile(filename, 'utf8');
+  const child = new EventEmitter();
+  child.pid = 12345;
+  child.stdout = new EventEmitter();
+  child.stdin = Object.assign(new EventEmitter(), {end() {}});
+  let kills = 0;
+  child.kill = () => { kills++; queueMicrotask(() => child.emit('close', null)); };
+  const cleared = [];
+  const imports = createRequire(filename);
+  const module = {exports: {}};
+  vm.runInNewContext('(function(require,module,exports,__dirname){' + source + '\n})', {
+    process, Buffer, performance, setTimeout: () => 'deadline', setInterval: () => 'memory',
+    clearTimeout: timer => cleared.push(timer), clearInterval: timer => cleared.push(timer)
+  })(name => name === 'node:child_process' ? {spawn: () => child, execFile: () => { throw new Error('Sampler denied'); }} : imports(name),
+  module, module.exports, path.dirname(filename));
+  const controller = new AbortController();
+  await assert.rejects(module.exports.runSourceWorker({executable: '/owned/runtime', appRoot: '/owned/Contents', worker: '/owned/compiler/worker.mjs'},
+    '[]', controller.signal), {code: 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE'});
+  assert.equal(kills, 1);
+  assert.deepEqual(cleared.sort(), ['deadline', 'memory']);
+  controller.abort();
+  assert.equal(kills, 1);
+});
 
 test('payload verification detects modified, extra, linked and mismatched runtime files', async t => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'tw-compiler-lock-')));

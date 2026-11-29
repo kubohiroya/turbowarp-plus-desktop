@@ -20,6 +20,20 @@ permissions:
   contents: read
 
 jobs:
+  source-capability:
+    name: Source capability / ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: node --test test/source-build-capability.test.js
   package:
     name: ${{ matrix.os }} / ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
@@ -84,6 +98,13 @@ jobs:
       - name: Install locked Desktop dependencies
         working-directory: desktop
         run: npm ci --no-audit --no-fund
+      - uses: actions/checkout@v4
+        if: matrix.os == 'macos'
+        with:
+          repository: kubohiroya/turbowarp-extension-template
+          ref: 13ff059a303963e583ca1d7a7f06ca158d05ae71
+          path: source-template
+          persist-credentials: false
       - name: Verify source build broker contracts
         if: matrix.os == 'linux'
         working-directory: desktop
@@ -122,6 +143,7 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           ARCH: ${{ matrix.arch }}
+          TW_PLUS_SOURCE_PRODUCT_TEMPLATE: ${{ github.workspace }}/source-template
         run: |
           package=(node scripts/package-development.mjs "$TARGET" "$ARCH" ../editor/site/source.json)
           if [[ "$TARGET" == "nsis" ]]; then

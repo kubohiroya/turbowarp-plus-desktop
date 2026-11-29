@@ -6,7 +6,7 @@
 
 mainが固定するToolchain公開版0.31.3のGitHub brokerを、検証済みcompiler payloadから利用する。Manifest 0.9.1／Rolldown 1.3.4、package lockとEditor固定754590fを保持し、依存graphは変更しない。compileは従来のmacOS隔離workerで行い、main内で外部ソースや設定を実行しない。PR #89の初回追加・再開診断も保持する。
 
-機能フラグは `config/feature-flags.js` で起動時に読む `TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD`。**既定 OFF**、`1` を明示した場合だけ有効にする。既存のソースビルドも有効で、検証済み macOS payload が利用できることを前提とする。Windows／Linux／MAS は capability を返さない。
+機能フラグは `config/feature-flags.js` で起動時に読む `TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD`。**既定 ON**、`0` を明示した場合だけ停止する。既存のソースビルドも有効で、検証済み macOS payload が利用できることを前提とする。Windows／Linux／MAS は capability を返さない。
 
 この差分には GitHub 入力 UI、導入確認 UI、Loader への作品反映、実行承認は含めない。capability を確認した固定 Editor のトップフレームだけが利用できる準備 API。source build の成功は拡張の実行承認にならない。両 Issue は未完了のまま保持する。
 
@@ -18,6 +18,7 @@ preload は `EditorPreload.githubExtensionSource` を、利用可能な場合に
 
 | 操作 | 入力 | 結果 |
 | --- | --- | --- |
+| `environment` | なし | 検証済み同梱ツール量、追加runtime取得・ディスクcache・compile temp量。取得・compileを開始せず、pathを返さない |
 | `begin` | `prepare` と同じ | 取得開始時の `job` と状態を即時返す。入力UIは取得中も自身のIDで取消する |
 | `prepare` | `{repository, ref?, expectedCommit?}` | 公開 GitHub ref を commit に固定して入力を取得。`job`、`prepared`、拡張 ID、出所と取得量。compile はしない |
 | `build` | 不透明な `job` | 同じ snapshot を隔離コンパイルし、出力 hash と receipt を照合。`ready` または安全な失敗状態 |
@@ -44,7 +45,7 @@ result は実行承認・local session の権限を含まない。後続の UI�
 
 ## 受け入れ基準と証拠
 
-- [x] 既定 OFF と、固定 Editor トップフレーム以外からの IPC 拒否。
+- [x] PR #90時点の既定OFFと、固定 Editor トップフレーム以外からのIPC拒否。現行の既定ON検査は継続記録を参照。
 - [x] 任意パス・token・command、commit 差替え、巨大入力、不正な成果物、raw 診断を拒否。
 - [x] prepare では compile せず、同じ固定 snapshot だけを build。result 取得だけでは実行信頼を与えない。
 - [x] 取得中・ビルド中の取消、古い job の結果破棄、全体2件上限、画面遷移・renderer 終了・期限切れの解放。
@@ -70,4 +71,6 @@ node scripts/verify-github-extension-source-jobs.mjs
 
 ## 切り戻し
 
-`TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD` を未設定または `0` として再起動し、新しいcapabilityの公開を停止する。画面を閉じれば保持jobも取消される。必要なら本差分をrevertし、mainの検証済みcompiler payloadを保持する。元作品・正常成果物・ユーザーのソースを削除しない。既存ローカルソースビルド全体を止める場合は `TW_PLUS_DESKTOP_EXTENSION_SOURCE_BUILD=0`。
+`TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD=0` を明示して再起動し、新しいcapabilityの公開を停止する。画面を閉じれば保持jobも取消される。必要なら本差分をrevertし、mainの検証済みcompiler payloadを保持する。元作品・正常成果物・ユーザーのソースを削除しない。既存ローカルソースビルド全体を止める場合は `TW_PLUS_DESKTOP_EXTENSION_SOURCE_BUILD=0`。
+
+既定ONへの変更と容量の事前表示は[継続記録](source-build-default-on.md)を参照。

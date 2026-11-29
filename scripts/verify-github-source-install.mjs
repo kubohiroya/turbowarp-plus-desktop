@@ -30,11 +30,16 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const origin = {kind: 'github', repository: 'owner/repository', commit: 'a'.repeat(40)};
 const job = '11111111-1111-4111-8111-111111111111';
 const bytes = Buffer.from('/**\n * @name Fixture\n */\nScratch.extensions.register({getInfo(){return {id:"fixture",name:"Fixture",blocks:[]};}});');
+const api = Buffer.from(JSON.stringify({formatVersion: 1, id: 'fixture', blocks: [], menus: []}));
+const map = Buffer.from(JSON.stringify({version: 3, sources: ['src/index.ts'], names: [], mappings: ''}));
+const marker = Buffer.from(JSON.stringify({formatVersion: 1, id: 'fixture', bundle: {file: 'fixture.js', sha256: hash(bytes)},
+  api: {file: 'extension-manifest.json', sha256: hash(api)}, sourceMap: {file: 'fixture.js.map', sha256: hash(map)}}));
+const fixtureFiles = [['fixture.js', bytes], ['fixture.js.map', map], ['extension-manifest.json', api], ['extension-development.json', marker]];
 const result = {job, status: 'ready', id: 'fixture', source: origin, sha256: hash(bytes),
-  receipt: {execution: 'sandboxed', source: origin, outputs: {'fixture.js': hash(bytes)}},
-  files: [['fixture.js', bytes], ['fixture.js.map', Buffer.from('{}')], ['extension-manifest.json', Buffer.from('{}')],
-    ['extension-development.json', Buffer.from(JSON.stringify({formatVersion: 1, id: 'fixture',
-      bundle: {file: 'fixture.js', sha256: hash(bytes)}}))]]};
+  receipt: {formatVersion: 1, profile: 'turbowarp-typescript-v1', execution: 'sandboxed', source: origin,
+    compiler: {name: 'rolldown', version: '1.3.4', integrity: 'sha512-' + 'A'.repeat(86) + '=='},
+    snapshotSHA256: 'b'.repeat(64), lockfileSHA256: 'c'.repeat(64), outputs: Object.fromEntries(fixtureFiles.map(([name, data]) => [name, hash(data)]))},
+  files: fixtureFiles};
 const reports = [];
 
 async function scenario (name, port, repository, expectedSource, {allow = true, failLoad = false, cancelReview = false} = {}) {
@@ -93,7 +98,15 @@ async function scenario (name, port, repository, expectedSource, {allow = true, 
       assert.equal(hash(await archive.file(spec.source.path).async('uint8array')), inspected.sha256);
       assert.ok(saved.extensions.includes(inspected.id));
       assert.equal(authorizations, 1);
-      reports.push({name, passed: true, sb3BytesAndCommitPreserved: true, sha256: spec.sha256, authorizations});
+      if (host.supportsSourceBuildRecords === true) {
+        assert.equal(saved.turboWarpPlus.schemaVersion, 2);
+        assert.equal(spec.build.artifacts.length, 4);
+        for (const artifact of spec.build.artifacts) {
+          assert.equal(hash(await archive.file(artifact.path).async('uint8array')), spec.build.receipt.outputs[artifact.file]);
+        }
+      } else assert.equal(spec.build, undefined);
+      reports.push({name, passed: true, sb3BytesAndCommitPreserved: true, sha256: spec.sha256, authorizations,
+        buildReceiptAndFourArtifactsPreserved: host.supportsSourceBuildRecords === true});
     }
   } finally { connection.dispose(); host.dispose(); }
 }
