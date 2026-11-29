@@ -151,6 +151,7 @@ const DesktopHOC = function (WrappedComponent) {
         this.githubSource = connectGitHubExtensionSourceInstall(this.props.vm, EditorPreload.githubExtensionSource,
           githubSource => this.setState({githubSource}), {onRecoveryRequired: error => this.props.onShowErrorModal(error)});
         this.setState({githubSource: {phase: 'idle'}});
+        void this.githubSource.describe();
       }
       const addonsReady = startEditorAddonRuntime(this.props.vm, EditorPreload.localEditorAddons);
       if (EditorPreload.localExtensions) {

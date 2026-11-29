@@ -1,0 +1,797 @@
+{
+  "formatVersion": 1,
+  "date": "2026-11-29 JST",
+  "relatedIssues": [
+    "https://github.com/kubohiroya/turbowarp-plus-desktop/issues/67",
+    "https://github.com/kubohiroya/sb3-toolchain/issues/103"
+  ],
+  "node": "26.7.0",
+  "base": "b1e11e50ed854960d8dc0dffdf09def068518b9f",
+  "editorCandidateBase": "4845e4c275ce3a0a253085ea345d8a850f56005e",
+  "featureDefault": "on for verified Plus source-build hosts; explicit zero disables",
+  "validation": [
+    {
+      "scope": "Desktop broker and unsupported capability",
+      "tests": 11,
+      "pass": 11,
+      "skip": 0
+    },
+    {
+      "scope": "Desktop source controller, static rendering, standard Webpack graph",
+      "tests": 12,
+      "pass": 12,
+      "skip": 0
+    },
+    {
+      "scope": "Loader initial related validation",
+      "tests": 90,
+      "pass": 90,
+      "skip": 0
+    },
+    {
+      "scope": "Loader changed authoring and source record cases including development replacement rejection",
+      "tests": 33,
+      "pass": 33,
+      "skip": 0
+    },
+    {
+      "scope": "Editor npm pin and feature ownership",
+      "tests": 11,
+      "pass": 11,
+      "skip": 0
+    },
+    {
+      "scope": "macOS actual Electron compiler boundary",
+      "tests": 7,
+      "pass": 7,
+      "skip": 0
+    },
+    {
+      "scope": "Loader build/typecheck/scratch-vm types",
+      "passed": true
+    },
+    {
+      "scope": "Editor typecheck",
+      "passed": true
+    },
+    {
+      "scope": "Loader restored lock offline npm ci dry-run",
+      "passed": true
+    },
+    {
+      "scope": "Synchronous memory sampler refusal cleanup and actual macOS isolation after the fix",
+      "tests": 2,
+      "pass": 2,
+      "skip": 0
+    }
+  ],
+  "loaderConsumers": [
+    {
+      "node": "26.7.0",
+      "loader": "0.17.0",
+      "reports": [
+        {
+          "name": "ordinary Loader addition",
+          "passed": true,
+          "sb3BytesAndCommitPreserved": true,
+          "sha256": "9e3f760e0106a4c1cb17956c58833e939a87af8668a69f86548e11cd7e5a13c6",
+          "authorizations": 1,
+          "buildReceiptAndFourArtifactsPreserved": false
+        },
+        {
+          "name": "Loader execution denial",
+          "passed": true,
+          "originalProjectPreserved": true,
+          "authorizations": 1
+        },
+        {
+          "name": "cancel during Loader permission review",
+          "passed": true,
+          "originalProjectPreserved": true,
+          "authorizations": 1
+        },
+        {
+          "name": "Loader rollback after VM failure",
+          "passed": true,
+          "originalProjectPreserved": true,
+          "authorizations": 1
+        }
+      ],
+      "vmIsFixture": true,
+      "ipcTransportIsFixture": true,
+      "productRendererOrGuiTested": false
+    },
+    {
+      "node": "26.7.0",
+      "loader": "0.18.0",
+      "reports": [
+        {
+          "name": "ordinary Loader addition",
+          "passed": true,
+          "sb3BytesAndCommitPreserved": true,
+          "sha256": "9e3f760e0106a4c1cb17956c58833e939a87af8668a69f86548e11cd7e5a13c6",
+          "authorizations": 1,
+          "buildReceiptAndFourArtifactsPreserved": true
+        },
+        {
+          "name": "Loader execution denial",
+          "passed": true,
+          "originalProjectPreserved": true,
+          "authorizations": 1
+        },
+        {
+          "name": "cancel during Loader permission review",
+          "passed": true,
+          "originalProjectPreserved": true,
+          "authorizations": 1
+        },
+        {
+          "name": "Loader rollback after VM failure",
+          "passed": true,
+          "originalProjectPreserved": true,
+          "authorizations": 1
+        }
+      ],
+      "vmIsFixture": true,
+      "ipcTransportIsFixture": true,
+      "productRendererOrGuiTested": false
+    }
+  ],
+  "browser": [
+    {
+      "node": "26.7.0",
+      "browser": "159.0.8154.6",
+      "browserSecurityDisabled": false,
+      "loader": "0.17.0",
+      "securityDialog": "0.15.1",
+      "vmAndIpcAreFixtures": true,
+      "modalAndCssModulesUseFixtures": true,
+      "rows": [
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "scene": "allow",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "scene": "deny",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "scene": "rollback",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "allow",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "deny",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "rollback",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "fetch",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "expiry",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "recovery",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "scene": "allow",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "scene": "deny",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "scene": "rollback",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "allow",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "deny",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "rollback",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "fetch",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "expiry",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "recovery",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "node": "26.7.0",
+      "browser": "159.0.8154.6",
+      "browserSecurityDisabled": false,
+      "loader": "0.18.0",
+      "securityDialog": "0.15.1",
+      "vmAndIpcAreFixtures": true,
+      "modalAndCssModulesUseFixtures": true,
+      "rows": [
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "scene": "allow",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "scene": "deny",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "scene": "rollback",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "allow",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "deny",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "rollback",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "fetch",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "expiry",
+          "passed": true
+        },
+        {
+          "locale": "ja",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "recovery",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "scene": "allow",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "scene": "deny",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "scene": "rollback",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "allow",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "deny",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "rollback",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "fetch",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "expiry",
+          "passed": true
+        },
+        {
+          "locale": "en",
+          "viewport": {
+            "width": 640,
+            "height": 480
+          },
+          "scene": "recovery",
+          "passed": true
+        }
+      ]
+    }
+  ],
+  "productLiveAcquisition": {
+    "buildInfo": {
+      "desktopRevision": "ce661d22a04f50e93abd0f9786d405ccebe8e91c",
+      "editorRevision": "32f895326620ffb89766847300ff90f753a29658",
+      "guiRevision": "ee8b44bfc8a40aa9afd62e459c6801216d7d01eb",
+      "vmRevision": "bf7040f667a15bd93b0149085311bd1655a9af1a",
+      "electronVersion": "43.8.4"
+    },
+    "overlays": [
+      {
+        "file": "config/feature-flags.js",
+        "sha256": "e03e7f5ccc83aa2451036b38a86a46a6bc645a8cae8052b986fe22158c38c98f"
+      },
+      {
+        "file": "src-main/standard-extension-source-build.js",
+        "sha256": "0973869c4bedfb8a10834d947bbb856bfa2d24251b156536aced0a5bbe34f307"
+      },
+      {
+        "file": "src-main/github-extension-source-jobs.js",
+        "sha256": "1c66d4413e0e2fbeb6e82b5f133a1722cdea8011115f91fa3a3580c8329541cf"
+      },
+      {
+        "file": "src-main/github-source-fetch.js",
+        "sha256": "e4c760f90544e906c8338876c0543dbe4ce78fadb26c476cff12c5323095d1d9"
+      },
+      {
+        "file": "src-preload/editor.js",
+        "sha256": "2399758b7019463f8913ae9ebcb6a918589c9c836a2de96ac04073aad54e50bd"
+      }
+    ],
+    "acquisition": "Live anonymous GitHub API",
+    "memory": {
+      "intervalMs": 100,
+      "samples": 77,
+      "sampledPeakAggregateRSSBytes": 859996160,
+      "scope": "Sum of RSS for the owned app and descendants; shared pages may be counted more than once"
+    },
+    "sandboxEnabled": true,
+    "contextIsolation": true,
+    "visibleWindowsOrOSInput": false,
+    "reports": [
+      {
+        "name": "real VM permission denial",
+        "originalProjectPreserved": true
+      },
+      {
+        "name": "real IPC compiler and Loader into real VM",
+        "id": "kubohiroyaexampleextension",
+        "sha256": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6",
+        "sb3BytesAndCommitPreserved": true
+      }
+    ],
+    "loaderVersion": "0.17.0",
+    "newRendererAndSchema2ArePending": true
+  },
+  "productReloadWithGitFixture": {
+    "buildInfo": {
+      "desktopRevision": "ce661d22a04f50e93abd0f9786d405ccebe8e91c",
+      "editorRevision": "32f895326620ffb89766847300ff90f753a29658",
+      "guiRevision": "ee8b44bfc8a40aa9afd62e459c6801216d7d01eb",
+      "vmRevision": "bf7040f667a15bd93b0149085311bd1655a9af1a",
+      "electronVersion": "43.8.4"
+    },
+    "overlays": [
+      {
+        "file": "config/feature-flags.js",
+        "sha256": "e03e7f5ccc83aa2451036b38a86a46a6bc645a8cae8052b986fe22158c38c98f"
+      },
+      {
+        "file": "src-main/standard-extension-source-build.js",
+        "sha256": "0973869c4bedfb8a10834d947bbb856bfa2d24251b156536aced0a5bbe34f307"
+      },
+      {
+        "file": "src-main/github-extension-source-jobs.js",
+        "sha256": "1c66d4413e0e2fbeb6e82b5f133a1722cdea8011115f91fa3a3580c8329541cf"
+      },
+      {
+        "file": "src-main/github-source-fetch.js",
+        "sha256": "e4c760f90544e906c8338876c0543dbe4ce78fadb26c476cff12c5323095d1d9"
+      },
+      {
+        "file": "src-preload/editor.js",
+        "sha256": "2399758b7019463f8913ae9ebcb6a918589c9c836a2de96ac04073aad54e50bd"
+      }
+    ],
+    "acquisition": "Git objects of the public immutable commit",
+    "memory": {
+      "intervalMs": 100,
+      "samples": 55,
+      "sampledPeakAggregateRSSBytes": 954777600,
+      "scope": "Sum of RSS for the owned app and descendants; shared pages may be counted more than once"
+    },
+    "sandboxEnabled": true,
+    "contextIsolation": true,
+    "visibleWindowsOrOSInput": false,
+    "reports": [
+      {
+        "name": "real VM permission denial",
+        "originalProjectPreserved": true
+      },
+      {
+        "name": "real IPC compiler and Loader into real VM",
+        "id": "kubohiroyaexampleextension",
+        "sha256": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6",
+        "sb3BytesAndCommitPreserved": true,
+        "reloadedAndSaved": true,
+        "reopenReviews": 1,
+        "buildReceiptAndFourArtifactsPreserved": false
+      }
+    ],
+    "loaderVersion": "0.17.0",
+    "newRendererAndSchema2ArePending": true
+  },
+  "capacity": {
+    "node": "26.7.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "environment": {
+      "payloadBytes": 22386873,
+      "additionalRuntimeDownloadBytes": 0,
+      "cacheBytes": 0,
+      "temporaryDiskBytes": 0
+    },
+    "snapshotBytes": 71940,
+    "sourceAcquisition": "immutable Git fixture; no live HTTP download in this measurement",
+    "runs": [
+      {
+        "label": "first build",
+        "measurements": {
+          "outputBytes": 4660,
+          "sampledPeakResidentBytes": 82771968,
+          "elapsedMs": 118,
+          "cacheBytes": 0,
+          "temporaryDiskBytes": 0,
+          "inputBytes": 71940,
+          "payloadBytes": 22386873,
+          "additionalRuntimeDownloadBytes": 0
+        },
+        "receipt": {
+          "formatVersion": 1,
+          "profile": "turbowarp-typescript-v1",
+          "execution": "sandboxed",
+          "compiler": {
+            "name": "rolldown",
+            "version": "1.3.4",
+            "integrity": "sha512-p2rq4bfBmF0M6yaR8+A89fbkBQynZI2fxUW4G07eq9kpctAkpo7q5BZ4X4Mo4XZ7HHROu33cX9PeopUFN6u+2Q=="
+          },
+          "snapshotSHA256": "478ed8855d35d05119d397010fa44ca5a4e8379a77bba7da2faafcaa36d6ad9a",
+          "lockfileSHA256": "bf2796e94794e31aa03d21358e375cefb3b6a0618c82212fb233c26155b2b8ca",
+          "outputs": {
+            "example-extension.js": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6",
+            "extension-manifest.json": "0e1dae3ad294b491feeb1f3ca7b8b9fa60e1eb794547e1040b3f39d8ce905b0d",
+            "example-extension.js.map": "ebbe4075a87d6e0c88c62d98b35599373162e988c2b97c85d78a33d6c721b326",
+            "extension-development.json": "057c89feee50d19f7dc8ec716e7e43b9daf586006505ce5b85a8849aa04915e7"
+          },
+          "source": {
+            "kind": "github",
+            "repository": "kubohiroya/turbowarp-extension-template",
+            "commit": "13ff059a303963e583ca1d7a7f06ca158d05ae71"
+          }
+        }
+      },
+      {
+        "label": "repeated build",
+        "measurements": {
+          "outputBytes": 4660,
+          "sampledPeakResidentBytes": 84164608,
+          "elapsedMs": 114,
+          "cacheBytes": 0,
+          "temporaryDiskBytes": 0,
+          "inputBytes": 71940,
+          "payloadBytes": 22386873,
+          "additionalRuntimeDownloadBytes": 0
+        },
+        "receipt": {
+          "formatVersion": 1,
+          "profile": "turbowarp-typescript-v1",
+          "execution": "sandboxed",
+          "compiler": {
+            "name": "rolldown",
+            "version": "1.3.4",
+            "integrity": "sha512-p2rq4bfBmF0M6yaR8+A89fbkBQynZI2fxUW4G07eq9kpctAkpo7q5BZ4X4Mo4XZ7HHROu33cX9PeopUFN6u+2Q=="
+          },
+          "snapshotSHA256": "478ed8855d35d05119d397010fa44ca5a4e8379a77bba7da2faafcaa36d6ad9a",
+          "lockfileSHA256": "bf2796e94794e31aa03d21358e375cefb3b6a0618c82212fb233c26155b2b8ca",
+          "outputs": {
+            "example-extension.js": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6",
+            "extension-manifest.json": "0e1dae3ad294b491feeb1f3ca7b8b9fa60e1eb794547e1040b3f39d8ce905b0d",
+            "example-extension.js.map": "ebbe4075a87d6e0c88c62d98b35599373162e988c2b97c85d78a33d6c721b326",
+            "extension-development.json": "057c89feee50d19f7dc8ec716e7e43b9daf586006505ce5b85a8849aa04915e7"
+          },
+          "source": {
+            "kind": "github",
+            "repository": "kubohiroya/turbowarp-extension-template",
+            "commit": "13ff059a303963e583ca1d7a7f06ca158d05ae71"
+          }
+        }
+      },
+      {
+        "label": "second extension",
+        "measurements": {
+          "outputBytes": 4632,
+          "sampledPeakResidentBytes": 83099648,
+          "elapsedMs": 115,
+          "cacheBytes": 0,
+          "temporaryDiskBytes": 0,
+          "inputBytes": 71895,
+          "payloadBytes": 22386873,
+          "additionalRuntimeDownloadBytes": 0
+        },
+        "receipt": {
+          "formatVersion": 1,
+          "profile": "turbowarp-typescript-v1",
+          "execution": "sandboxed",
+          "compiler": {
+            "name": "rolldown",
+            "version": "1.3.4",
+            "integrity": "sha512-p2rq4bfBmF0M6yaR8+A89fbkBQynZI2fxUW4G07eq9kpctAkpo7q5BZ4X4Mo4XZ7HHROu33cX9PeopUFN6u+2Q=="
+          },
+          "snapshotSHA256": "e3e7006b49ec61c8ab5e6d8178b3c3976de474eb5c81ec47d04cd5950f41ac1d",
+          "lockfileSHA256": "bf2796e94794e31aa03d21358e375cefb3b6a0618c82212fb233c26155b2b8ca",
+          "outputs": {
+            "example-extension.js": "2fdab32846469419d46cb1dfb0f5646cc4aff0ea5e97ca4bbe8214a2cf4a251f",
+            "extension-manifest.json": "53e2fc237638e98b034ef0263414f0135c3632c159fff3e6f379fb9892720d29",
+            "example-extension.js.map": "ebbe4075a87d6e0c88c62d98b35599373162e988c2b97c85d78a33d6c721b326",
+            "extension-development.json": "e591abd80501f8082415000e793ff3abb4655bd85becb73ff61184fc2fa3a3ab"
+          },
+          "source": {
+            "kind": "local-snapshot"
+          }
+        }
+      }
+    ]
+  },
+  "nativeBuildRecord": {
+    "schemaVersion": 2,
+    "approvals": 1,
+    "build": {
+      "formatVersion": 1,
+      "receipt": {
+        "formatVersion": 1,
+        "profile": "turbowarp-typescript-v1",
+        "execution": "sandboxed",
+        "compiler": {
+          "name": "rolldown",
+          "version": "1.3.4",
+          "integrity": "sha512-p2rq4bfBmF0M6yaR8+A89fbkBQynZI2fxUW4G07eq9kpctAkpo7q5BZ4X4Mo4XZ7HHROu33cX9PeopUFN6u+2Q=="
+        },
+        "snapshotSHA256": "478ed8855d35d05119d397010fa44ca5a4e8379a77bba7da2faafcaa36d6ad9a",
+        "lockfileSHA256": "bf2796e94794e31aa03d21358e375cefb3b6a0618c82212fb233c26155b2b8ca",
+        "source": {
+          "kind": "github",
+          "repository": "kubohiroya/turbowarp-extension-template",
+          "commit": "13ff059a303963e583ca1d7a7f06ca158d05ae71"
+        },
+        "outputs": {
+          "example-extension.js": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6",
+          "extension-manifest.json": "0e1dae3ad294b491feeb1f3ca7b8b9fa60e1eb794547e1040b3f39d8ce905b0d",
+          "example-extension.js.map": "ebbe4075a87d6e0c88c62d98b35599373162e988c2b97c85d78a33d6c721b326",
+          "extension-development.json": "057c89feee50d19f7dc8ec716e7e43b9daf586006505ce5b85a8849aa04915e7"
+        }
+      },
+      "artifacts": [
+        {
+          "file": "example-extension.js",
+          "path": "extensions/kubohiroyaexampleextension.js",
+          "sha256": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6"
+        },
+        {
+          "file": "extension-manifest.json",
+          "path": "extensions/kubohiroyaexampleextension.build/extension-manifest.json",
+          "sha256": "0e1dae3ad294b491feeb1f3ca7b8b9fa60e1eb794547e1040b3f39d8ce905b0d"
+        },
+        {
+          "file": "example-extension.js.map",
+          "path": "extensions/kubohiroyaexampleextension.build/example-extension.js.map",
+          "sha256": "ebbe4075a87d6e0c88c62d98b35599373162e988c2b97c85d78a33d6c721b326"
+        },
+        {
+          "file": "extension-development.json",
+          "path": "extensions/kubohiroyaexampleextension.build/extension-development.json",
+          "sha256": "057c89feee50d19f7dc8ec716e7e43b9daf586006505ce5b85a8849aa04915e7"
+        }
+      ]
+    },
+    "source": "real native compiler output with immutable Git commit fixture"
+  },
+  "localCompilerTarGzipBytes": 9026706,
+  "artifactZipSHA256": "cb29d021508c8d26f36feaa405bdbe551a7155f90ce715656c6302d77274ea0c",
+  "artifactDmgSHA256": "9d26d515418acf7a3526774c42447bca4b4f8b51d17df3e913261bae246a7f28",
+  "sourceHashes": {
+    "config/feature-flags.js": "e03e7f5ccc83aa2451036b38a86a46a6bc645a8cae8052b986fe22158c38c98f",
+    "src-main/standard-extension-source-build.js": "97bb79eb81c2ab009fe70934bb4bfe47af69af0d63af34823d2e4f266b1fc376",
+    "src-main/github-extension-source-jobs.js": "1c66d4413e0e2fbeb6e82b5f133a1722cdea8011115f91fa3a3580c8329541cf",
+    "src-main/github-source-fetch.js": "e4c760f90544e906c8338876c0543dbe4ce78fadb26c476cff12c5323095d1d9",
+    "src-preload/editor.js": "2399758b7019463f8913ae9ebcb6a918589c9c836a2de96ac04073aad54e50bd",
+    "src-renderer-webpack/editor/gui/github-extension-source-install.js": "f2279044e42e6b05ef55476bc7bca032923716697ec299348ac67fa9473abe99",
+    "src-renderer-webpack/editor/gui/github-extension-source-dialog.jsx": "f31482a29f60a6e8e78a1fe1d28effd8556de295e2b353cc7aa6159eaf324677",
+    "scripts/verify-source-product.mjs": "94b0cbf5fde04604715f298b0f12624fca683fea20d79b94d46ec6f0f9ac94dc",
+    "test/fixtures/source-product-main.cjs": "af22469e07e1f3f91dfb6464b951310c4e9bc6086dcad4c3fd9c962edcbb39de"
+  },
+  "pending": [
+    "Publish Loader 0.18.0; adopt in Editor; pin actual Editor merge SHA in Desktop",
+    "Fresh product CI for new renderer and schema 2 persistence",
+    "Windows and Linux actual-host capability denial CI",
+    "On-demand compiler delivery and cache lifecycle",
+    "Effective compilation boundaries for additional OS and architectures"
+  ],
+  "externalWritesInThisScope": false
+}

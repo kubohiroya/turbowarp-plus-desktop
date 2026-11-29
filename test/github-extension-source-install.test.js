@@ -26,12 +26,16 @@ const load = async getHost => {
 function output () {
   const bytes = Buffer.from('Scratch.extensions.register({getInfo(){return {id:"fixture",name:"Fixture",blocks:[]};}});');
   const hash = sha(bytes);
+  const api = Buffer.from('{"formatVersion":1,"id":"fixture","blocks":[],"menus":[]}');
+  const map = Buffer.from('{"version":3,"sources":["src/index.ts"],"names":[],"mappings":""}');
+  const marker = Buffer.from(JSON.stringify({formatVersion: 1, id: 'fixture', bundle: {file: 'fixture.js', sha256: hash},
+    api: {file: 'extension-manifest.json', sha256: sha(api)}, sourceMap: {file: 'fixture.js.map', sha256: sha(map)}}));
+  const files = [['fixture.js', bytes], ['fixture.js.map', map], ['extension-manifest.json', api], ['extension-development.json', marker]];
   return {job, status: 'ready', id: 'fixture', source: origin, sha256: hash,
-    receipt: {execution: 'sandboxed', source: origin, outputs: {'fixture.js': hash}},
-    files: [['fixture.js', bytes], ['fixture.js.map', Buffer.from('{}')],
-      ['extension-manifest.json', Buffer.from('{"formatVersion":1,"id":"fixture","blocks":[],"menus":[]}')],
-      ['extension-development.json', Buffer.from(JSON.stringify({formatVersion: 1, id: 'fixture',
-        bundle: {file: 'fixture.js', sha256: hash}}))]], measurements: {inputBytes: 100, outputBytes: bytes.length}};
+    receipt: {formatVersion: 1, profile: 'turbowarp-typescript-v1', execution: 'sandboxed', source: origin,
+      compiler: {name: 'rolldown', version: '1.3.4', integrity: 'sha512-' + 'A'.repeat(86) + '=='},
+      snapshotSHA256: 'b'.repeat(64), lockfileSHA256: 'c'.repeat(64), outputs: Object.fromEntries(files.map(([name, data]) => [name, sha(data)]))},
+    files, measurements: {inputBytes: 100, outputBytes: bytes.length}};
 }
 async function setup (t, overrides = {}, add) {
   const states = [];
@@ -43,7 +47,9 @@ async function setup (t, overrides = {}, add) {
     onDispose: callback => { events.set('dispose', callback); return () => events.delete('dispose'); },
     add: add ?? (async (request, options) => {
       calls.push(['add', request]);
-      options.onPrepared({id: request.id, sha256: sha(request.bytes), execution: request.execution, source: request.source});
+      options.onPrepared({id: request.id, sha256: sha(request.bytes), execution: request.execution, source: request.source,
+        ...(request.build && {build: {receipt: request.build.receipt,
+          artifacts: request.build.files.map(([file]) => ({file, sha256: request.build.receipt.outputs[file]}))}})});
     })};
   const host = {begin: async request => { calls.push(['begin', request]); return {job, status: 'prepared', id: 'fixture', source: origin}; },
     status: async () => ({job, status: 'ready', id: 'fixture', source: origin}),
@@ -179,6 +185,56 @@ test('a replaced Loader host cannot install a previously inspected candidate', a
   assert.deepEqual(s.calls.filter(([name]) => name === 'cancel'), [['cancel', job]]);
 });
 
+test('tool capacity is checked before input and cannot replace a candidate with a late idle state', async t => {
+  const info = {formatVersion: 1, kind: 'bundled', payloadBytes: 22000000,
+    additionalRuntimeDownloadBytes: 0, cacheBytes: 0, temporaryDiskBytes: 0, path: '/private/compiler'};
+  const s = await setup(t, {environment: async () => info});
+  await s.connection.describe();
+  assert.equal(s.states.at(-1).phase, 'idle');
+  assert.equal(s.states.at(-1).environment.payloadBytes, 22000000);
+  assert.equal('path' in s.states.at(-1).environment, false);
+  assert.equal(s.calls.length, 0);
+  await s.connection.inspect('owner/repository');
+  assert.equal(s.states.at(-1).environment.cacheBytes, 0);
+  let complete;
+  const late = await setup(t, {environment: () => new Promise(resolve => { complete = resolve; })});
+  const description = late.connection.describe();
+  await late.connection.inspect('owner/repository');
+  complete(info); await description;
+  assert.equal(late.states.at(-1).phase, 'ready');
+  const invalid = await setup(t, {environment: async () => ({...info, payloadBytes: -1})});
+  await invalid.connection.describe();
+  assert.equal(invalid.states.at(-1).phase, 'error');
+  assert.equal(invalid.states.at(-1).environment, undefined);
+});
+
+test('a capable Loader receives the verified receipt and four private artifacts without leaking them into UI state', async t => {
+  const s = await setup(t);
+  s.authoring.supportsSourceBuildRecords = true;
+  await s.connection.inspect('owner/repository');
+  assert.equal(s.states.at(-1).candidate.buildRecord, true);
+  assert.equal('build' in s.states.at(-1).candidate, false);
+  await s.connection.add();
+  assert.equal(s.states.at(-1).phase, 'added');
+  const request = s.calls.find(([name]) => name === 'add')[1];
+  assert.deepEqual(request.build.receipt, s.result.receipt);
+  assert.equal(request.build.files.length, 4);
+  for (const [name, bytes] of request.build.files) assert.equal(sha(bytes), request.build.receipt.outputs[name]);
+  const changed = await setup(t, {}, async (request, options) => options.onPrepared({id: request.id, sha256: sha(request.bytes),
+    execution: request.execution, source: request.source, build: {receipt: {}, artifacts: []}}));
+  changed.authoring.supportsSourceBuildRecords = true;
+  await changed.connection.inspect('owner/repository');
+  await changed.connection.add();
+  assert.equal(changed.states.at(-1).error, 'GITHUB_EXTENSION_SOURCE_INVALID_RESULT');
+  const replaced = await setup(t);
+  replaced.authoring.supportsSourceBuildRecords = true;
+  await replaced.connection.inspect('owner/repository');
+  replaced.result.receipt.snapshotSHA256 = 'd'.repeat(64);
+  await replaced.connection.add();
+  assert.equal(replaced.states.at(-1).error, 'PROJECT_CHANGED');
+  assert.equal(replaced.calls.some(([name]) => name === 'add'), false);
+});
+
 test('the input and confirmation screen renders both locales without granting permission', async () => {
   const React = require('react');
   const {renderToStaticMarkup} = require('react-dom/server');
@@ -199,7 +255,12 @@ test('the input and confirmation screen renders both locales without granting pe
   for (const locale of ['ja', 'en']) {
     const render = state => renderToStaticMarkup(React.createElement(module.exports.GitHubExtensionSourceDialog,
       {locale, state, connection, onClose() {}}));
-    assert.ok(render({phase: 'idle'}).includes('owner/repo'));
+    const input = render({phase: 'idle', environment: {payloadBytes: 22000000, additionalRuntimeDownloadBytes: 0, cacheBytes: 0}});
+    assert.ok(input.includes('owner/repo'));
+    assert.ok(input.includes(locale === 'ja' ? '同梱の共有ツール' : 'Bundled shared tools'));
+    assert.ok(input.includes('0 B'));
+    assert.ok(render({phase: 'error', error: 'GITHUB_EXTENSION_SOURCE_RATE_LIMIT'}).includes(locale === 'ja' ? '取得回数の上限' : 'request limit'));
+    assert.ok(render({phase: 'error', error: 'TIMEOUT'}).includes(locale === 'ja' ? '確認の待ち時間' : 'confirmation'));
     const markup = render({phase: 'ready', candidate: {id: 'fixture', source: origin, sha256: 'b'.repeat(64), metadata: {name: 'Fixture'}}});
     assert.ok(markup.includes(origin.commit));
     assert.ok(markup.includes(locale === 'ja' ? '作品への追加・実行許可を確認' : 'Review Addition and Execution Permission'));

@@ -5,6 +5,29 @@ const {EventEmitter} = require('node:events');
 const {setTimeout: delay} = require('node:timers/promises');
 const {test} = require('node:test');
 const {installGitHubExtensionSourceJobs} = require('../src-main/github-extension-source-jobs');
+const {createGitHubSourceFetch} = require('../src-main/github-source-fetch');
+
+test('source requests omit credentials, reject redirects and distinguish the anonymous GitHub rate limit', async () => {
+  const signal = new AbortController().signal;
+  const response = {status: 200, headers: new Headers()};
+  let calls = 0;
+  const fetch = createGitHubSourceFetch(async (url, options) => {
+    calls++;
+    assert.equal(url, 'https://api.github.com/repos/owner/repo');
+    assert.deepEqual(options, {credentials: 'omit', redirect: 'error', signal});
+    return response;
+  });
+  assert.equal(await fetch('https://api.github.com/repos/owner/repo', {signal, headers: {Authorization: 'never forwarded'}, credentials: 'include'}), response);
+  for (const url of ['https://api.github.com.evil.test/repos/owner/repo', 'https://user:secret@api.github.com/repos/owner/repo',
+    'http://api.github.com/repos/owner/repo', 'https://api.github.com/user']) await assert.rejects(fetch(url), unavailable);
+  assert.equal(calls, 1);
+  for (const [status, remaining, limited] of [[429, null, true], [403, '0', true], [403, '1', false], [404, null, false]]) {
+    const reply = {status, headers: new Headers(remaining === null ? {} : {'x-ratelimit-remaining': remaining})};
+    const request = createGitHubSourceFetch(async () => reply)('https://api.github.com/repos/owner/repo');
+    if (limited) await assert.rejects(request, {code: 'GITHUB_EXTENSION_SOURCE_RATE_LIMIT'});
+    else assert.equal(await request, reply);
+  }
+});
 
 const commit = 'a'.repeat(40);
 const repository = 'outside-editor/fixture';
@@ -19,14 +42,31 @@ const snapshot = () => ({source: origin, measurements: {downloadBytes: 500, toke
   ['src/index.ts', Buffer.from('Scratch.extensions.register({});')]
 ])});
 
-test('the GitHub source capability stays off until explicitly enabled at startup', () => {
-  for (const value of ['', '0', '1']) {
+test('GitHub source builds default on, honor explicit zero, and require the Plus source-build capability', () => {
+  for (const [renderer, source, value, expected] of [
+    ['1', '1', undefined, true], ['1', '1', '', true], ['1', '1', '0', false], ['1', '1', '1', true],
+    ['1', '0', undefined, false], ['1', '0', '1', false], ['0', '1', undefined, false], ['0', '1', '1', false]
+  ]) {
+    const env = {...process.env, TW_PLUS_DESKTOP_RENDERER: renderer, TW_PLUS_DESKTOP_EXTENSION_SOURCE_BUILD: source};
+    delete env.TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD;
+    if (value !== undefined) env.TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD = value;
     const enabled = execFileSync(process.execPath, ['-e',
       'process.stdout.write(String(require("./config/feature-flags").githubExtensionSourceBuild))'],
     {cwd: require('node:path').resolve(__dirname, '..'), encoding: 'utf8',
-      env: {...process.env, TW_PLUS_DESKTOP_RENDERER: '1', TW_PLUS_DESKTOP_EXTENSION_SOURCE_BUILD: '1',
-        TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD: value}});
-    assert.equal(enabled, String(value === '1'));
+      env});
+    assert.equal(enabled, String(expected));
+  }
+});
+
+test('anonymous rate exhaustion has a stable public code and does not disclose raw fetch errors', async t => {
+  for (const [error, expected] of [[{code: 'GITHUB_EXTENSION_SOURCE_RATE_LIMIT', token: 'private'}, 'GITHUB_EXTENSION_SOURCE_RATE_LIMIT'],
+    [null, 'GITHUB_EXTENSION_SOURCE_FETCH_FAILED']]) {
+    const {invoke} = setup(t, {resolveGitHubSnapshot: async () => { throw error; }, buildResult: async () => output()});
+    const result = await invoke('prepare', {repository});
+    assert.equal(result.status, 'failed');
+    assert.equal(result.code, expected);
+    assert.equal(JSON.stringify(result).includes('private'), false);
+    await invoke('cancel', result.job);
   }
 });
 const output = () => {
@@ -235,4 +275,20 @@ test('begin returns an owned job before fetch finishes and revokes background wo
   complete();
   await delay(0);
   assert.throws(() => invoke('status', started.job), unavailable);
+});
+
+test('environment reports bounded bundled tool capacity without fetching or exposing paths', t => {
+  let info = {payloadBytes: 22000000, additionalRuntimeDownloadBytes: 0, cacheBytes: 0, temporaryDiskBytes: 0,
+    path: '/private/compiler', token: 'private'};
+  const {invoke, handlers, event} = setup(t, {
+    resolveGitHubSnapshot: () => assert.fail('Capacity inspection must not fetch'),
+    buildResult: () => assert.fail('Capacity inspection must not compile'), environmentInfo: () => info
+  });
+  assert.deepEqual(invoke('environment'), {formatVersion: 1, kind: 'bundled', payloadBytes: 22000000,
+    additionalRuntimeDownloadBytes: 0, cacheBytes: 0, temporaryDiskBytes: 0});
+  assert.throws(() => invoke('environment', {}), unavailable);
+  assert.throws(() => handlers.get('github-extension-source-environment')({...event, senderFrame: {url: 'https://example.test'}}), unavailable);
+  for (const value of [-1, Infinity, 0, 128 * 1024 * 1024 + 1]) {
+    info = {...info, payloadBytes: value}; assert.throws(() => invoke('environment'), unavailable);
+  }
 });

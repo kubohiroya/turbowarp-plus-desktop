@@ -9,6 +9,7 @@ const failure = code => Object.assign(new Error(code), {code});
 const invalid = () => failure('GITHUB_EXTENSION_SOURCE_INVALID_RESULT');
 const codes = ['GITHUB_EXTENSION_SOURCE_BUSY', 'GITHUB_EXTENSION_SOURCE_UNAVAILABLE',
   'GITHUB_EXTENSION_SOURCE_FETCH_FAILED', 'GITHUB_EXTENSION_SOURCE_BUILD_FAILED',
+  'GITHUB_EXTENSION_SOURCE_RATE_LIMIT', 'TIMEOUT',
   'GITHUB_EXTENSION_SOURCE_INVALID_RESULT', 'GITHUB_EXTENSION_SOURCE_EXPIRED',
   'GITHUB_EXTENSION_SOURCE_INVALID_REFERENCE', 'LOCAL_EXTENSION_SOURCE_LIMIT', 'LOCAL_EXTENSION_SOURCE_TIMEOUT',
   'LOCAL_EXTENSION_SOURCE_BUSY', 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE', 'PROJECT_CHANGED', 'PROJECT_BUSY',
@@ -37,8 +38,10 @@ export function githubSourceRequest (repository, ref) {
 const sameSource = (a, b) => a?.kind === 'github' && a.repository === b?.repository && a.commit === b?.commit;
 const sha256 = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
   byte => byte.toString(16).padStart(2, '0')).join('');
+const receiptJSON = value => JSON.stringify(value, (_key, part) => part && typeof part === 'object' && !Array.isArray(part) ?
+  Object.fromEntries(Object.keys(part).sort().map(key => [key, part[key]])) : part);
 
-async function inspectResult (result, pinned) {
+async function inspectResult (result, pinned, preserveBuildRecord = false) {
   if (result?.status !== 'ready' || result.id !== pinned.id || !sameSource(result.source, pinned.source) ||
       !digest.test(result.sha256) || result.receipt?.execution !== 'sandboxed' ||
       !sameSource(result.receipt.source, pinned.source) || !Array.isArray(result.files) || result.files.length !== 4) throw invalid();
@@ -57,7 +60,12 @@ async function inspectResult (result, pinned) {
   const metadata = parseExtensionMetadata(new TextDecoder().decode(copy.subarray(0, 64 * 1024)));
   // Creator-provided artwork must not trigger requests while reviewing source input.
   delete metadata.banner;
+  const build = preserveBuildRecord ? {receipt: structuredClone(result.receipt), files: [...files].map(([name, bytes]) => {
+    if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 4 * 1024 * 1024) throw invalid();
+    return [name, new Uint8Array(bytes)];
+  })} : undefined;
   return {id: pinned.id, source: Object.freeze({...pinned.source}), sha256: result.sha256, metadata, bytes: copy,
+    ...(build && {build}), buildRecord: Boolean(build),
     measurements: sourceBuildMeasurements(result.measurements)};
 }
 
@@ -67,7 +75,8 @@ export function connectGitHubExtensionSourceInstall (vm, host, onChange,
   let current = null;
   let disposed = false;
   let recoveryRequired = false;
-  const publish = value => { if (!disposed) onChange(value); };
+  let environment;
+  const publish = value => { if (!disposed) onChange({...value, ...(environment && {environment})}); };
   const valid = op => current === op && !op.controller.signal.aborted && !disposed;
   const check = op => { if (!valid(op)) throw failure('CANCELLED'); };
   const release = op => {
@@ -128,6 +137,22 @@ export function connectGitHubExtensionSourceInstall (vm, host, onChange,
   };
 
   const connection = {
+    async describe () {
+      if (disposed || current || recoveryRequired || typeof host.environment !== 'function') return;
+      publish({phase: 'checking'});
+      try {
+        const info = await host.environment();
+        if (info?.formatVersion !== 1 || info.kind !== 'bundled' ||
+            !Number.isSafeInteger(info.payloadBytes) || info.payloadBytes < 1 || info.payloadBytes > 128 * 1024 * 1024 ||
+            ['additionalRuntimeDownloadBytes', 'cacheBytes', 'temporaryDiskBytes'].some(name =>
+              !Number.isSafeInteger(info[name]) || info[name] < 0)) throw invalid();
+        environment = {payloadBytes: info.payloadBytes, additionalRuntimeDownloadBytes: info.additionalRuntimeDownloadBytes,
+          cacheBytes: info.cacheBytes, temporaryDiskBytes: info.temporaryDiskBytes};
+        if (!current && !recoveryRequired) publish({phase: 'idle'});
+      } catch (error) {
+        if (!current && !recoveryRequired) publish({phase: 'error', error: errorCode(error)});
+      }
+    },
     async inspect (repository, ref) {
       if (disposed || current || recoveryRequired) return;
       let request;
@@ -163,9 +188,9 @@ export function connectGitHubExtensionSourceInstall (vm, host, onChange,
           const built = assertState(await host.build(op.job), op); check(op);
           if (built.status !== 'ready' || !sameSource(built.source, pinned.source)) throw invalid();
           const result = await host.result(op.job); check(op);
-          op.candidate = await inspectResult(result, pinned); check(op);
+          op.candidate = await inspectResult(result, pinned, op.authoring.supportsSourceBuildRecords === true); check(op);
           op.phase = 'ready';
-          const {bytes, ...candidate} = op.candidate;
+          const {bytes, build, ...candidate} = op.candidate;
           publish({phase: 'ready', candidate});
           watch(op);
         } catch (error) { await fail(op, error, error.diagnostics); }
@@ -176,19 +201,24 @@ export function connectGitHubExtensionSourceInstall (vm, host, onChange,
       const op = current;
       if (!op || op.phase !== 'ready' || !valid(op)) return;
       op.phase = 'adding'; clearTimeout(op.timer);
-      const {bytes, ...candidate} = op.candidate;
+      const {bytes, build, ...candidate} = op.candidate;
       publish({phase: 'adding', candidate});
       op.pending = (async () => {
         try {
-          const fresh = await inspectResult(await host.result(op.job), op.candidate); check(op);
-          if (fresh.sha256 !== op.candidate.sha256 || getExtensionAuthoringHost(vm) !== op.authoring) throw failure('PROJECT_CHANGED');
+          const fresh = await inspectResult(await host.result(op.job), op.candidate, op.authoring.supportsSourceBuildRecords === true); check(op);
+          if (fresh.sha256 !== op.candidate.sha256 || getExtensionAuthoringHost(vm) !== op.authoring ||
+              Boolean(fresh.build) !== Boolean(op.candidate.build) ||
+              fresh.build && receiptJSON(fresh.build.receipt) !== receiptJSON(op.candidate.build.receipt)) throw failure('PROJECT_CHANGED');
           await release(op); check(op);
           const url = `https://github.com/${fresh.source.repository}/tree/${fresh.source.commit}`;
           await op.authoring.add({id: fresh.id, execution: 'sandboxed', bytes: fresh.bytes,
-            source: {type: 'embedded-file', url}}, {signal: op.controller.signal, onPrepared: spec => {
+            source: {type: 'embedded-file', url}, ...(fresh.build && {build: fresh.build})}, {signal: op.controller.signal, onPrepared: spec => {
               check(op);
               if (spec?.id !== fresh.id || spec.sha256 !== fresh.sha256 || spec.execution !== 'sandboxed' ||
                   spec.source?.type !== 'embedded-file' || spec.source.url !== url) throw invalid();
+              if (fresh.build && (receiptJSON(spec.build?.receipt) !== receiptJSON(fresh.build.receipt) ||
+                  !Array.isArray(spec.build?.artifacts) || spec.build.artifacts.length !== 4 || fresh.build.files.some(([file]) =>
+                    spec.build.artifacts.find(item => item.file === file)?.sha256 !== fresh.build.receipt.outputs[file]))) throw invalid();
             }});
           if (current !== op) return;
           finish(op);

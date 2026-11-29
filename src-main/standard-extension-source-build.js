@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {verifyPayload, verifyBuildReceipt} = require('./standard-extension-payload');
+const {createGitHubSourceFetch} = require('./github-source-fetch');
 
 const MiB = 1024 * 1024;
 const maximumParallelBuilds = 2;
@@ -115,7 +116,7 @@ function runSourceWorker ({executable, appRoot, worker}, request, signal,
     const sample = () => {
       if (closed || sampling || failureCode || !child.pid) return;
       sampling = true;
-      execFile('/bin/ps', ['-o', 'rss=', '-p', String(child.pid)], {env: {LC_ALL: 'C'}, timeout: 1000, maxBuffer: 1024}, (error, stdout) => {
+      try { execFile('/bin/ps', ['-o', 'rss=', '-p', String(child.pid)], {env: {LC_ALL: 'C'}, timeout: 1000, maxBuffer: 1024}, (error, stdout) => {
         sampling = false;
         if (closed || child.exitCode !== null || failureCode) return;
         const resident = Number(stdout.trim()) * 1024;
@@ -127,7 +128,10 @@ function runSourceWorker ({executable, appRoot, worker}, request, signal,
         failedSamples = 0;
         sampledPeakResidentBytes = Math.max(sampledPeakResidentBytes, resident);
         if (resident > residentLimit) kill('LOCAL_EXTENSION_SOURCE_LIMIT');
-      });
+      }); } catch {
+        sampling = false;
+        kill('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
+      }
     };
     const memoryTimer = setInterval(sample, sampleMs);
     sample();
@@ -205,13 +209,18 @@ function createStandardExtensionBuilder ({isPackaged, executable = process.execP
   }
   return {
     read: readSourceSnapshot,
+    environmentInfo () {
+      const currentLock = verifyPayload(payload);
+      if (currentLock.sha256 !== payloadLock.sha256) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
+      return {payloadBytes: currentLock.bytes, additionalRuntimeDownloadBytes: 0, cacheBytes: 0, temporaryDiskBytes: 0};
+    },
     async resolveGitHubSnapshot (repository, options) {
       const currentLock = verifyPayload(payload);
       if (currentLock.sha256 !== payloadLock.sha256) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
       // Import only application-owned files covered by the compiler payload lock.
       const engine = await import(pathToFileURL(path.join(payload, 'node_modules/@kubohiroya/sb3-toolchain/dist/standard-extension-build.js')).href);
       if (typeof engine.resolveGitHubExtensionSnapshot !== 'function') throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
-      return engine.resolveGitHubExtensionSnapshot('https://github.com/' + repository, options);
+      return engine.resolveGitHubExtensionSnapshot('https://github.com/' + repository, {...options, fetchImpl: createGitHubSourceFetch()});
     },
     async build (snapshot, signal) {
       return (await this.buildResult(snapshot, signal)).files;

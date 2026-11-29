@@ -73,6 +73,14 @@ function installGitHubExtensionSourceJobs (ipc, webContents, {builder, enabled =
     return operation(...args);
   });
   ipc.on('github-extension-source-enabled', event => { event.returnValue = Boolean(available && trusted(event)); });
+  handle('environment', (...args) => {
+    if (args.length || typeof builder.environmentInfo !== 'function') throw unavailable();
+    const info = builder.environmentInfo();
+    const names = ['payloadBytes', 'additionalRuntimeDownloadBytes', 'cacheBytes', 'temporaryDiskBytes'];
+    if (names.some(name => !Number.isSafeInteger(info?.[name]) || info[name] < 0) ||
+        info.payloadBytes < 1 || info.payloadBytes > 128 * 1024 * 1024) throw unavailable();
+    return {formatVersion: 1, kind: 'bundled', ...Object.fromEntries(names.map(name => [name, info[name]]))};
+  });
   const begin = request => {
     if (!request || typeof request !== 'object' || Array.isArray(request) ||
         Object.keys(request).some(key => !['repository', 'ref', 'expectedCommit'].includes(key)) ||
@@ -97,9 +105,9 @@ function installGitHubExtensionSourceJobs (ipc, webContents, {builder, enabled =
         job.snapshot = {files: validated.files, source: validated.source};
         Object.assign(job, {id: validated.id, source: validated.source, measurements: validated.measurements, status: 'prepared'});
         return view(job);
-      } catch {
+      } catch (error) {
         if (current !== job || job.controller.signal.aborted) throw cancelled();
-        return failed(job, 'GITHUB_EXTENSION_SOURCE_FETCH_FAILED');
+        return failed(job, error?.code === 'GITHUB_EXTENSION_SOURCE_RATE_LIMIT' ? error.code : 'GITHUB_EXTENSION_SOURCE_FETCH_FAILED');
       }
     })();
     // A begun fetch outlives its IPC reply; prepare still returns the original rejection.
