@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "platform": "win32",
   "arch": "x64",
-  "status": "Node startup passed; module import and native registry fixture startup remain blocked",
+  "status": "registryRead candidate rejected: host persistent environment key remained readable; capability removed",
   "compiler": "official Zig 0.17.1 / x86_64-windows-gnu",
   "productCompiler": "MSVC on windows-2025",
-  "sourceSHA256": "86b0fc731252d214c4333787ae49f589b57c28119a3391d023b22dba21e3b2d2",
-  "crossBinarySHA256": "47547ebdfb4f89f81fc5a60cd8d401ecd6659084d45a359dc850be3be7d1de8d",
+  "sourceSHA256": "14a5134240f50ad4a929621411d3050f88cac5a188bbd2eb79f3208d92f51c50",
+  "crossBinarySHA256": "73786e0027c9110fcebe17550752e4507ec05c1f02ebfbbb40a8206cfddf1baa",
   "nativePassed": false,
   "networkCapabilities": [],
   "unrestrictedFallback": false,
@@ -21,19 +21,28 @@
     "correction": "Binary cache handshake; OS-required LOCALAPPDATA is removed by a fixed bootstrap before any compiler/worker import"
   },
   "latestNativeRun": {
-    "runId": 46229929238,
-    "jobId": 141243237772,
-    "headSHA": "1f6c62c0366cf417643b2646723a1eacc0fa0a88",
+    "headSHA": "11d4c88fd8db4978da7a941d3c41cfde2b928f87",
+    "sourceSHA256": "ce9c71aa02291e6d2c67e4aeda4fcb3eb71a12a50628338805f5d0bcd2ae277e",
+    "runId": 46231083259,
+    "jobId": 141246799562,
+    "capabilities": [
+      "registryRead"
+    ],
     "tests": {
-      "passed": 2,
-      "failed": 4,
+      "passed": 5,
+      "failed": 1,
       "skipped": 0
     },
-    "processCreationPassed": true,
-    "nodeStartupPassed": true,
-    "moduleImportPassed": false,
-    "registryDenialCanaryReached": false,
-    "failure": "ESM realpath lstat C root EPERM; native registry fixture DLL initialization failure",
+    "operations": {
+      "appContainer": 1,
+      "lpac": 1,
+      "onlyRegistryRead": 1,
+      "privateRead": 5,
+      "privateWrite": 5,
+      "persistentEnvironmentRead": 0
+    },
+    "positiveOracle": true,
+    "actualCredentialValuesRead": false,
     "nsisGatePassed": false
   },
   "availabilityProbe": "Starts the fixed actual Electron runtime in the same zero-capability LPAC; require exact READY LF before exposing the capability; never fetch the compiler",
@@ -79,7 +88,7 @@
     "nsisAcceptanceReached": false
   },
   "proposedStartupPolicy": {
-    "status": "explicitly approved candidate; Node startup passed, complete native acceptance pending",
+    "status": "rejected after denial test failure; not adopted",
     "capabilities": [
       "registryRead"
     ],
@@ -90,5 +99,37 @@
     "newAcceptance": "Native LPAC/exact capability check plus denial of host private registry read/write and persistent environment read, with an unconfined positive oracle",
     "unrestrictedFallback": false,
     "hostRegistryAclMutation": false
+  },
+  "testedCandidate": {
+    "headSHA": "11d4c88fd8db4978da7a941d3c41cfde2b928f87",
+    "sourceSHA256": "ce9c71aa02291e6d2c67e4aeda4fcb3eb71a12a50628338805f5d0bcd2ae277e",
+    "runId": 46231083259,
+    "jobId": 141246799562,
+    "capabilities": [
+      "registryRead"
+    ],
+    "tests": {
+      "passed": 5,
+      "failed": 1,
+      "skipped": 0
+    },
+    "operations": {
+      "appContainer": 1,
+      "lpac": 1,
+      "onlyRegistryRead": 1,
+      "privateRead": 5,
+      "privateWrite": 5,
+      "persistentEnvironmentRead": 0
+    },
+    "positiveOracle": true,
+    "actualCredentialValuesRead": false,
+    "nsisGatePassed": false
+  },
+  "currentPolicy": {
+    "capabilities": [],
+    "sourceCapability": "unavailable if actual runtime cannot start in the same LPAC",
+    "rollbackVerification": "pending native availability check",
+    "hostRegistryAclModified": false,
+    "nsisStarted": false
   }
 }

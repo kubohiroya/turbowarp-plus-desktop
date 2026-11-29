@@ -13,7 +13,7 @@
 #include <stdio.h>
 using namespace std::string_literals;
 
-// The shared profile has no network/COM capabilities. The token has only the fixed registryRead SID.
+// The shared profile and token have no capabilities. Unsupported runtime startup stays unavailable.
 static const wchar_t *profile = L"TurboWarpPlus.StandardCompiler.v1";
 static void check_at(bool ok, int line) {
   if (!ok) { fprintf(stderr, "SANDBOX_WINDOWS:%d:error=%lu\n", line, GetLastError()); throw 125; }
@@ -23,24 +23,6 @@ static void close_handle(HANDLE &handle) {
   if (handle && handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
   handle = nullptr;
 }
-
-struct RegistryCapability {
-  PSID *groups = nullptr, *sids = nullptr;
-  DWORD group_count = 0, sid_count = 0;
-  SID_AND_ATTRIBUTES entry = {};
-  void initialize() {
-    using Derive = BOOL (WINAPI *)(LPCWSTR, PSID **, DWORD *, PSID **, DWORD *);
-    auto derive = reinterpret_cast<Derive>(GetProcAddress(GetModuleHandleW(L"kernelbase.dll"), "DeriveCapabilitySidsFromName"));
-    check(derive && derive(L"registryRead", &groups, &group_count, &sids, &sid_count));
-    check(sid_count == 1 && IsValidSid(sids[0]));
-    entry = {sids[0], SE_GROUP_ENABLED};
-  }
-  ~RegistryCapability() {
-    if (groups) for (DWORD i = 0; i < group_count; ++i) LocalFree(groups[i]);
-    if (sids) for (DWORD i = 0; i < sid_count; ++i) LocalFree(sids[i]);
-    LocalFree(groups); LocalFree(sids);
-  }
-};
 
 static void access(const std::wstring &file, PSID sid, DWORD rights, ACCESS_MODE mode, DWORD inherit) {
   PACL previous = nullptr, next = nullptr;
@@ -143,10 +125,8 @@ int wmain(int argc, wchar_t **argv) {
     InitializeProcThreadAttributeList(nullptr, 4, 0, &size);
     attributes = static_cast<PPROC_THREAD_ATTRIBUTE_LIST>(HeapAlloc(GetProcessHeap(), 0, size));
     check(attributes && InitializeProcThreadAttributeList(attributes, 4, 0, &size));
-    // Winsock initialization needs Windows registry catalogue access; this does not add a network capability.
-    RegistryCapability registry; registry.initialize();
+    // registryRead was rejected: its token could open the host's persistent environment key.
     SECURITY_CAPABILITIES capabilities = {}; capabilities.AppContainerSid = sid;
-    capabilities.Capabilities = &registry.entry; capabilities.CapabilityCount = 1;
     DWORD lpac = PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT;
     DWORD no_children = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
     check(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capabilities, sizeof(capabilities), nullptr, nullptr));
