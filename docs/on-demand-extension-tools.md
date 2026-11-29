@@ -48,8 +48,8 @@ macOS/LinuxのRSS制限は観測後の終了であり、allocation時点の厳�
 
 | 環境 | 現在の証拠 | 未完了 |
 | --- | --- | --- |
-| macOS arm64 | 実Electronのheadless native 5件成功・skip 0 | 新製品renderer/署名済み配布物のCI |
-| macOS x64 | Rosettaで同じ5件成功・skip 0、既存8件も成功 | 物理Intel `macos-15-intel` CI |
+| macOS arm64 | 実Electronのheadless native 5件、同梱runtimeの8件、新製品renderer/IPC/Loaderの保存再読込みが成功 | 配信asset/署名済み配布物の確認 |
+| macOS x64 | Rosettaの5件/既存8件に加え、物理Intel `macos-15-intel` の5件成功・skip 0 | 配信asset/署名済み配布物の確認 |
 | Linux x64 | helperクロスコンパイル成功 | native AppImage runtimeの隔離・compile・容量測定 |
 | Windows x64 | helperクロスコンパイル成功 | native NSIS runtimeのLPAC起動・隔離・compile・容量測定 |
 
@@ -68,13 +68,18 @@ macOSの5件は、kernel lockの競合/親死亡復旧、main死亡時のworker�
 
 通常の差分検証は `node --test test/standard-extension-tool-cache.test.js test/github-extension-source-jobs.test.js test/github-extension-source-install.test.js test/local-extension-development.test.js test/local-extension-feedback.test.js test/source-build-capability.test.js`。nativeは固定Template checkoutを `TW_PLUS_SOURCE_PRODUCT_TEMPLATE` へ指定し、prepare後に `npm run test:source:native` を使う。CIでは実行を要求し、未設定によるskipを成功扱いしない。GUI・OS入力・Docker GUIは使わない。
 
+物理Intelの[CI 46224637147](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46224637147)はhead `318dc3353bee7a6ff754504a0fe05449f9457540` で成功した。全4成果物hashはarm64/Rosettaと一致。CIの圧縮配信ファイルは9,736,647 bytesで、ローカルの圧縮器による上表の値とは異なる。descriptorとarchiveは常に同じCI生成物を組にし、圧縮結果の違いを無視したhash差替えをしない。同じrunの新macOS製品はoverlayなしで導入、cache削除後のschema2再読込み/再保存も成功した。
+
+OS境界だけの再検証は、既存配布物workflowの `verification=native` と `native_platform=linux/windows/intel/all` を使う。`prepare:source-check` はDesktop lockから抽出したregistry依存だけをinstallし、Editor/GUIのGit依存を取得しない。通常利用のinstallは上書きしない。D3 fixtureだけは `verification=d3` を選ぶ。native失敗時のstderrは信頼するテスト呼出しに限り最大4096 bytesを採取し、製品のIPCには渡さない。Linuxの固定起動canaryはpolicyを変えずに失敗箇所を記録する。
+
 ## 受け入れと公開前の条件
 
 - [x] 必要時取得、hash/容量の二重確認、取消/失敗/再試行、共有/削除をローカルで確認。
 - [x] macOS arm64とx64/Rosettaの実compileとOS境界、親死亡時の停止を確認。
 - [x] Linux/Windows helperのクロスコンパイルと、ネイティブ製品CIの候補を準備。
-- [ ] macOS Intel、Linux、Windowsの実OS CI成功と、未対応hostでの能力拒否。
-- [ ] 新製品renderer/実preload/IPC/Loaderでcache削除後も保存済みschema2作品を再読込みできる。
+- [x] 物理Intelの実OS CI成功、未対応hostでの能力拒否。
+- [ ] Linux、Windowsの実OS CIで隔離/compileが成功。
+- [x] 新macOS製品renderer/実preload/IPC/Loaderでcache削除後も保存済みschema2作品を再読込みできる。
 - [ ] 署名後もhelperと固定hashが一致すること。署名によるバイト列変更を無視しない。現時点のローカル証拠は署名済みinstallerの受け入れを含まない。
 - [ ] 配信asset/descriptorを同じCI生成物から公開し、live取得・hash・licenseと配布容量を照合。
 - [ ] 実OSごとの容量表と残条件をIssueへ反映。#67/#103は残条件がある間openを維持。

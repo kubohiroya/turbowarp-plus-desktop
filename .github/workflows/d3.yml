@@ -1,6 +1,7 @@
 name: D3 project process
 
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [main]

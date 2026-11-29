@@ -21,7 +21,8 @@
     "webpack:prod": "cross-env NODE_ENV=production webpack",
     "electron:start": "electron src-main/entrypoint.js",
     "electron:package:dir": "electron-builder --dir",
-    "test:source:native": "node scripts/verify-native-source-host.mjs"
+    "test:source:native": "node scripts/verify-native-source-host.mjs",
+    "prepare:source-check": "node scripts/prepare-native-source-check.mjs"
   },
   "dependencies": {
     "@kubohiroya/turbowarp-plus-editor-auth": "0.5.0",

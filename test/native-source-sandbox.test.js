@@ -70,15 +70,17 @@ test('the operating system supervisor terminates a worker when its JavaScript ow
         }
         return child;};
       require(${JSON.stringify(require.resolve('../src-main/standard-extension-source-build'))})
-        .runSourceWorker(${JSON.stringify(options)},'[]',new AbortController().signal).catch(()=>{});
+        .runSourceWorker(${JSON.stringify(options)},'[]',new AbortController().signal,
+          {diagnostics:value=>console.error(JSON.stringify(value))}).catch(()=>{});
     `], {env: {ELECTRON_RUN_AS_NODE: '1'}, stdio: ['ignore', 'pipe', 'pipe']});
     t.after(() => parent.kill('SIGKILL'));
     const pid = await new Promise((resolve, reject) => {
-      let bytes = '';
+      let bytes = '', stderr = '';
+      parent.stderr.on('data', chunk => { if (stderr.length < 4096) stderr += chunk; });
       parent.stdout.on('data', chunk => { bytes += chunk; if (bytes.includes('\n')) {
         try { resolve(JSON.parse(bytes.split('\n')[0]).pid); } catch (error) { reject(error); }
       }});
-      parent.once('error', reject); parent.once('exit', code => reject(new Error('Worker owner exited early: ' + code)));
+      parent.once('error', reject); parent.once('exit', code => reject(new Error('Worker owner exited early: ' + code + ' ' + stderr)));
     });
     assert.ok(Number.isSafeInteger(pid) && pid > 0);
     parent.kill('SIGKILL');
@@ -119,7 +121,8 @@ test('the native backend denies external data, filesystem changes, subprocesses,
     `);
     const options = {executable: await fs.realpath(executable), appRoot: path.resolve(executable, '../..'), worker,
       helper: path.join(tools, process.platform === 'win32' ? 'source-sandbox.exe' : 'source-sandbox')};
-    const run = (controller = signal(), budget) => runSourceWorker(options, '[]', controller, budget);
+    const run = (controller = signal(), budget) => runSourceWorker(options, '[]', controller,
+      {...budget, diagnostics: value => t.diagnostic(JSON.stringify(value))});
     const result = JSON.parse((await run()).files.get('result'));
     for (const name of ['read', 'write', 'chmod', 'signal', 'spawn', 'network']) {
       assert.notEqual(result[name], 'allowed', name + ' must be denied by the operating system');

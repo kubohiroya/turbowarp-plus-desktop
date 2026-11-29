@@ -88,7 +88,7 @@ const policy = `(version 1)
     (literal (param "RUNTIME")) (subpath (param "COMPILER")))))`;
 
 function runSourceWorker ({executable, appRoot, worker, helper, platform = process.platform}, request, signal,
-  {timeoutMs = 15_000, outputLimit = 9 * MiB, residentLimit = 256 * MiB, sampleMs = 100} = {}) {
+  {timeoutMs = 15_000, outputLimit = 9 * MiB, residentLimit = 256 * MiB, sampleMs = 100, diagnostics} = {}) {
   if (signal.aborted) return Promise.reject(cancelled());
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000 ||
       !Number.isSafeInteger(outputLimit) || outputLimit < 1 || outputLimit > 9 * MiB ||
@@ -105,7 +105,7 @@ function runSourceWorker ({executable, appRoot, worker, helper, platform = proce
     if (!command[0]) return reject(failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE'));
     const child = spawn(command[0], command[1], {cwd: path.dirname(worker),
       env: platform === 'win32' ? {} : {ELECTRON_RUN_AS_NODE: '1', RAYON_NUM_THREADS: '2', UV_THREADPOOL_SIZE: '2'},
-      stdio: ['pipe', 'pipe', 'ignore']});
+      stdio: ['pipe', 'pipe', typeof diagnostics === 'function' ? 'pipe' : 'ignore']});
     let failureCode;
     let bytes = 0;
     let closed = false;
@@ -113,6 +113,12 @@ function runSourceWorker ({executable, appRoot, worker, helper, platform = proce
     let failedSamples = 0;
     let sampledPeakResidentBytes = 0;
     const chunks = [];
+    const diagnosticChunks = [];
+    let diagnosticBytes = 0;
+    if (typeof diagnostics === 'function') child.stderr.on('data', chunk => {
+      const remaining = 4096 - diagnosticBytes;
+      if (remaining > 0) { diagnosticChunks.push(chunk.subarray(0, remaining)); diagnosticBytes += Math.min(chunk.length, remaining); }
+    });
     let watchdog;
     const kill = code => {
       failureCode ??= code;
@@ -161,13 +167,17 @@ function runSourceWorker ({executable, appRoot, worker, helper, platform = proce
       else chunks.push(chunk);
     });
     child.stdin.on('error', () => {});
-    child.on('close', async code => {
+    child.on('close', async (code, exitSignal) => {
       closed = true;
       clearTimeout(timer);
       clearInterval(memoryTimer);
       signal.removeEventListener('abort', abort);
       await watchdog?.release();
       if (failureCode || code !== 0) {
+        if (typeof diagnostics === 'function') {
+          try { diagnostics({code, signal: exitSignal, stderr: Buffer.concat(diagnosticChunks).toString('utf8')}); }
+          catch { /* A private test logger must not change the worker result. */ }
+        }
         const error = failure(failureCode ?? (code === 123 ? 'LOCAL_EXTENSION_SOURCE_LIMIT' : code === 124 ?
           'LOCAL_EXTENSION_SOURCE_TIMEOUT' : code === 2 ? 'LOCAL_EXTENSION_SOURCE_FAILED' : 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE'));
         if (!failureCode && code === 2) {
