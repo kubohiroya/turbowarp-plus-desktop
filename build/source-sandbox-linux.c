@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/ioctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -55,7 +56,20 @@ static void filter(void) {
     DENY(sendto), DENY(sendmsg), DENY(sendmmsg), DENY(recvfrom), DENY(recvmsg), DENY(recvmmsg),
     DENY(ptrace), DENY(process_vm_readv), DENY(process_vm_writev), DENY(pidfd_open), DENY(pidfd_getfd), DENY(pidfd_send_signal),
     DENY(kill), DENY(tkill), DENY(execve), DENY(unshare), DENY(setns), DENY(mount), DENY(umount2), DENY(pivot_root), DENY(chroot),
-    DENY(rt_sigqueueinfo), DENY(rt_tgsigqueueinfo), DENY(ioctl),
+    DENY(rt_sigqueueinfo), DENY(rt_tgsigqueueinfo),
+    // libuv makes inherited stdio nonblocking. No other descriptor or device control is granted.
+    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_ioctl, 0, 6),
+    BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
+    BPF_JUMP(BPF_JMP | BPF_JGT | BPF_K, 2, 3, 0),
+    BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1])),
+    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, FIONBIO, 0, 1),
+    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_prctl, 0, 4),
+    BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
+    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PR_SET_PDEATHSIG, 0, 1),
+    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
     DENY(setpriority), DENY(sched_setscheduler), DENY(sched_setparam), DENY(sched_setaffinity), DENY(sched_setattr),
     DENY(bpf), DENY(perf_event_open), DENY(userfaultfd), DENY(io_uring_setup), DENY(open_by_handle_at), DENY(name_to_handle_at),
     DENY(add_key), DENY(request_key), DENY(keyctl), DENY(memfd_create),
@@ -116,7 +130,13 @@ int main(int argc, char **argv) {
     struct landlock_ruleset_attr probe = {.handled_access_fs = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_WRITE_FILE};
     int rules = syscall(SYS_landlock_create_ruleset, &probe, sizeof(probe), 0);
     if (rules < 0 || syscall(SYS_landlock_restrict_self, rules, 0)) stop();
-    close(rules); filter(); return 0;
+    close(rules); filter();
+    // A null argument cannot change stdio flags; it distinguishes permission from a kernel argument error.
+    errno = 0; (void)ioctl(0, FIONBIO, NULL); if (errno == EPERM) stop();
+    errno = 0; (void)ioctl(3, FIONBIO, NULL); if (errno != EPERM) stop();
+    errno = 0; (void)ioctl(0, TIOCSTI, NULL); if (errno != EPERM) stop();
+    errno = 0; (void)prctl(PR_SET_PDEATHSIG, 0); if (errno != EPERM) stop();
+    return 0;
   }
   if (argc != 4 || argv[1][0] != '/' || argv[2][0] != '/' || argv[3][0] != '/') stop();
   pid_t parent = getppid();
