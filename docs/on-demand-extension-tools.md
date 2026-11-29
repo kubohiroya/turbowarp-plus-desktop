@@ -50,7 +50,7 @@ macOS/LinuxのRSS制限は観測後の終了であり、allocation時点の厳�
 | --- | --- | --- |
 | macOS arm64 | 実Electronのheadless native 5件、同梱runtimeの8件、新製品renderer/IPC/Loaderの保存再読込みが成功 | 配信asset/署名済み配布物の確認 |
 | macOS x64 | Rosettaの5件/既存8件に加え、物理Intel `macos-15-intel` の5件成功・skip 0 | 配信asset/署名済み配布物の確認 |
-| Linux x64 | helperクロスコンパイル成功 | native AppImage runtimeの隔離・compile・容量測定 |
+| Linux x64 | Ubuntu 24.04 + 公式Electronでnative 5件成功・skip 0、4成果物hash一致 | 最終AppImageでの製品受け入れ・live配信 |
 | Windows x64 | helperクロスコンパイル成功 | native NSIS runtimeのLPAC起動・隔離・compile・容量測定 |
 
 macOSの5件は、kernel lockの競合/親死亡復旧、main死亡時のworker停止、範囲外read/write/chmod・signal・process・network・環境漏洩の拒否、timeout/取消/出力/RSS制限、必要時取得からlocal/GitHub snapshotのcompile・共有・削除後再取得を含む。取得経路は固定archiveを返すテストbrokerであり、公開CDNからのlive取得成功を意味しない。Template commitは `13ff059a303963e583ca1d7a7f06ca158d05ae71`。arm64/x64の全4成果物hashは一致し、既存の公開Toolchain/製品検証の値とも一致した。
@@ -87,3 +87,5 @@ OS境界だけの再検証は、既存配布物workflowの `verification=native`
 切り戻しは `TW_PLUS_DESKTOP_EXTENSION_SOURCE_BUILD=0` を明示して再起動し、必要時取得とsource jobを止める。GitHubだけ止める場合は `TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD=0`。source・作品・正常成果物・receiptを保持する。cache削除は上記の限定操作で行い、公開assetやtagを削除して切り戻さない。
 
 根拠: [Landlock仕様](https://www.kernel.org/doc/html/latest/userspace-api/landlock.html)、[MicrosoftのLPAC作成仕様](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer)、[GitHubのIntel runner仕様](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)。
+
+Linuxの[限定CI 46226626855](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46226626855)では、公式Electron 43.8.4のRunAsNodeとnative helperで拒否canary、親死亡、取消/制限、必要時取得、local/GitHub snapshot compile、cache削除・再取得の5件が成功した。全4成果物hashは物理Intel/arm64/Rosettaと一致。初回archiveは10,156,386 bytes、payloadは25,445,179 bytes、lock込みcacheは25,488,621 bytes、一時領域は論理file bytesで35,645,007。再build/別拡張の追加取得と専用Node取得は0。短いworkerのRSSはsamplingで見逃すため観測値を真のpeakとして扱わない。修正前に失敗したAppImage全体jobの成功を代用するものではなく、最終製品受け入れは残条件とする。
