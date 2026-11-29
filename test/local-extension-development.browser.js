@@ -287,10 +287,10 @@ test('two independently watched extension folders update one Desktop project and
       await menu.getByRole('menuitem', {name: 'Extension Development Folders…'}).click();
     };
     await openManager();
-    const manager = page.getByRole('dialog', {name: 'Extension Development Folders'});
+    const manager = page.getByRole('dialog', {name: 'Extension development', exact: true});
     const addFolder = manager.getByRole('button', {name: sourceMode ?
-      'Add Folder and Build TypeScript Automatically…' : 'Add Development Folder…'});
-    await expect(manager.getByText('No development folders are registered.')).toBeVisible();
+      'Connect a TypeScript folder…' : 'Connect a build folder…'});
+    await expect(manager.getByText('No development folders are connected.')).toBeVisible();
     assert.deepEqual(consent, []);
     await addFolder.click();
     await expect(manager.getByText('TurboWarp-Example-Extension', {exact: true})).toBeVisible();
@@ -299,17 +299,17 @@ test('two independently watched extension folders update one Desktop project and
     const secondRow = manager.locator('li').filter({hasText: otherInitial.id});
     await expect(firstRow.getByRole('checkbox')).toBeChecked();
     await expect(secondRow.getByRole('checkbox')).toBeChecked();
-    await expect(firstRow.locator('code:not([title])')).toHaveText(await fs.realpath(folder));
-    await expect(secondRow.locator('code:not([title])')).toHaveText(await fs.realpath(otherFolder));
+    await expect(firstRow.locator('.twextsec-development-source code')).toHaveText(await fs.realpath(folder));
+    await expect(secondRow.locator('.twextsec-development-source code')).toHaveText(await fs.realpath(otherFolder));
     assert.deepEqual(consent, [faulty.id, otherInitial.id].map(id => [id, sourceMode ? 'source' : 'artifact']));
     if (expectRuntimeDiagnostic) {
-      await expect(firstRow.locator('code[title]')).toHaveAttribute('title', faulty.sha256);
-      await expect(secondRow.locator('code[title]')).toHaveAttribute('title', otherInitial.sha256);
+      await expect(firstRow.locator('[data-applied-digest]')).toHaveAttribute('data-applied-digest', faulty.sha256);
+      await expect(secondRow.locator('[data-applied-digest]')).toHaveAttribute('data-applied-digest', otherInitial.sha256);
       await page.evaluate(() => { window.vm.greenFlag(); });
       const line = faultySource.split('\n').indexOf(throwLine) + 1;
       const column = throwLine.indexOf('new Error') + 1;
       try {
-        await expect(firstRow.getByRole('status')).toHaveText(`Extension block runtime error src/extension.ts:${line}:${column}`);
+        await expect(firstRow.getByRole('alert')).toContainText(`Runtime error: src/extension.ts:${line}:${column}`);
       } catch (error) {
         t.diagnostic(JSON.stringify({
           diagnostics: activity.filter(([name]) => name.endsWith('diagnostics') || name.endsWith('diagnostic')),
@@ -317,7 +317,7 @@ test('two independently watched extension folders update one Desktop project and
         }));
         throw error;
       }
-      await expect(secondRow.getByRole('status')).toHaveCount(0);
+      await expect(secondRow.getByRole('alert')).toHaveCount(0);
       t.diagnostic(`runtime exception resolved to src/extension.ts:${line}:${column}`);
     }
     await manager.getByText('Close', {exact: true}).click();
@@ -330,13 +330,25 @@ test('two independently watched extension folders update one Desktop project and
     }
     const runMenu = page.getByRole('button', {name: 'Run view opening options'});
     if (await runMenu.count()) await runMenu.click();
-    else await page.getByRole('button', {name: 'Stage display options'}).click();
+    else await page.getByRole('button', {name: 'Run view display', exact: true}).click();
     const [view] = await Promise.all([page.waitForEvent('popup', {timeout: 8000}),
       page.getByText('Open the test run view', {exact: true}).click({timeout: 6000})]);
+    view.on('pageerror', error => failures.push(String(error)));
     const result = view.locator('.twpe-test-run__test').filter({hasText: testName});
     await view.getByRole('button', {name: 'Run all'}).click();
-    await expect(result).toHaveAttribute('data-status', 'failed');
-    await expect(result.locator('code')).toHaveText(['"Hello, Scratch!"', '"Wrong, Scratch!"']);
+    try {
+      await expect(result).toHaveAttribute('data-status', 'failed');
+    } catch (error) {
+      t.diagnostic(JSON.stringify({runView: await view.locator('body').innerText(),
+        frames: await Promise.all(view.frames().map(async frame => ({url: frame.url(),
+          identity: await frame.evaluate(() => ({origin: location.origin, ready: document.readyState})).catch(() => null)}))), failures}));
+      throw error;
+    }
+    const failedAssertion = result.locator('.twpe-test-run__check')
+      .filter({has: view.getByRole('button', {name: 'Show block'})});
+    await expect(failedAssertion.locator('code')).toHaveText(['"Hello, Scratch!"', '"Wrong, Scratch!"']);
+    await expect(result.getByRole('list', {name: 'Tested builds'})).toContainText(faulty.sha256);
+    await expect(result.getByRole('list', {name: 'Tested builds'})).toContainText(otherInitial.sha256);
     await expect(result.getByRole('button', {name: 'Show block'})).toHaveAttribute('data-block-id', assertId);
 
     const installed = (id = faulty.id) => page.evaluate(extensionId => {
@@ -353,7 +365,7 @@ test('two independently watched extension folders update one Desktop project and
     if (sourceMode) {
       await openManager();
       await fs.writeFile(sourcePath, faultySource + '\nconst = ;\n');
-      await expect(firstRow.getByText('The standard TypeScript build failed. Check the template settings and source.')).toBeVisible();
+      await expect(firstRow.getByRole('alert').filter({hasText: 'Build failed.'})).toBeVisible();
       assert.equal(await installed(), faulty.sha256);
       fixedAt = performance.now();
       await Promise.all([fs.writeFile(sourcePath, correctedSource), fs.writeFile(path.join(otherFolder, 'src/extension.ts'), correctedSource)]);
@@ -361,7 +373,7 @@ test('two independently watched extension folders update one Desktop project and
       await expect.poll(() => latestBuilds.get(otherInitial.id)?.sha256).toMatch(/^[a-f0-9]{64}$/u);
       corrected = latestBuilds.get(faulty.id);
       otherCorrected = latestBuilds.get(otherInitial.id);
-      await expect(firstRow.getByText('The standard TypeScript build failed. Check the template settings and source.')).toHaveCount(0);
+      await expect(firstRow.getByRole('alert').filter({hasText: 'Build failed.'})).toHaveCount(0);
       await manager.getByText('Close', {exact: true}).click();
       for (const directory of [folder, otherFolder]) {
         await assert.rejects(fs.access(path.join(directory, 'dist')), {code: 'ENOENT'});
@@ -416,24 +428,25 @@ test('two independently watched extension folders update one Desktop project and
     await openManager();
     await expect(firstRow.getByRole('checkbox')).toBeChecked();
     await expect(secondRow.getByRole('checkbox')).toBeChecked();
-    const activeBuild = firstRow.locator('code[title]');
-    await expect(activeBuild).toHaveAttribute('title', corrected.sha256);
+    const activeBuild = firstRow.locator('[data-applied-digest]');
+    await expect(activeBuild).toHaveAttribute('data-applied-digest', corrected.sha256);
     if (expectRuntimeDiagnostic) {
       await page.evaluate(() => {
         window.vm.runtime.once('SAY', (_target, _type, message) => { window.developmentDiagnosticGreeting = message; });
         window.vm.greenFlag();
       });
       await expect.poll(() => page.evaluate(() => window.developmentDiagnosticGreeting)).toBe('Hello, diagnostic!');
-      await expect(firstRow.getByText(/Extension block runtime error/u)).toHaveCount(0);
+      await expect(firstRow.getByText(/Runtime error/u)).toHaveCount(0);
     }
     if (!sourceMode) {
       const markerPath = path.join(folder, 'dist', 'extension-development.json');
       const completedMarker = await fs.readFile(markerPath);
       await fs.writeFile(markerPath, '{');
-      await expect(firstRow.getByRole('status')).toHaveText('Waiting for a complete and verified build.');
-      await expect(activeBuild).toHaveAttribute('title', corrected.sha256);
+      const waiting = firstRow.getByRole('status').filter({hasText: 'Waiting for a complete, verified build.'});
+      await expect(waiting).toBeVisible();
+      await expect(activeBuild).toHaveAttribute('data-applied-digest', corrected.sha256);
       await fs.writeFile(markerPath, completedMarker);
-      await expect(firstRow.getByRole('status')).toHaveCount(0);
+      await expect(waiting).toHaveCount(0);
     }
     await firstRow.getByRole('checkbox').uncheck();
     await expect(secondRow.getByRole('checkbox')).toBeChecked();
@@ -448,11 +461,11 @@ test('two independently watched extension folders update one Desktop project and
     const incompatible = await build(correctedSource.replace('opcode: block.opcode,', 'opcode: `${block.opcode}Changed`, '));
     assert.notEqual(incompatible.sha256, corrected.sha256);
     assert.equal(incompatible.apiSHA256, corrected.apiSHA256);
-    await expect(firstRow.getByRole('alert')).toHaveText('The new build could not be applied. The previous build is still active.');
+    await expect(firstRow.getByRole('alert')).toHaveText('Development operation failed');
     assert.equal(await installed(), firstPaused.sha256);
     await build(changedAgain);
     await expect(firstRow.getByRole('alert')).toHaveCount(0);
-    await expect(activeBuild).toHaveAttribute('title', firstPaused.sha256);
+    await expect(activeBuild).toHaveAttribute('data-applied-digest', firstPaused.sha256);
     await expect(secondRow.getByRole('checkbox')).toBeChecked();
     assert.deepEqual(consent, [faulty.id, otherInitial.id].map(id => [id, sourceMode ? 'source' : 'artifact']));
     t.diagnostic('an incompatible registered opcode was rejected, and the corrected build was restored');
