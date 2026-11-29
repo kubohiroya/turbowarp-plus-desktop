@@ -4,11 +4,18 @@
   "arch": "x64",
   "status": "cross-compiled; native acceptance pending",
   "compiler": "official Zig 0.17.1 / x86_64-linux-gnu",
-  "sourceSHA256": "f85f36e48fdd09b1042226cd528ff6c64cfacb71b21e1a68e1981fb1423a5540",
-  "crossBinarySHA256": "5f8b85015ff97fa8798b85f7dbf9759f251b5905b3423fcd4cce62c13bdcd8dd",
+  "sourceSHA256": "d67a94cc801609f24e8902310f4aa8fa5b3c7e34f692dc7da1723bed2f0e65ad",
+  "crossBinarySHA256": "8e1812102b8d4287b62f6a0fe7513e6873b182627bc4f6d2c243bcda92ee3d71",
   "nativePassed": false,
   "deploymentTarget": "Ubuntu 24.04 x64 native package CI",
   "parentDeath": "PR_SET_PDEATHSIG / SIGKILL",
   "minimumLandlockABI": 3,
-  "unrestrictedFallback": false
+  "unrestrictedFallback": false,
+  "initialNativeRun": {
+    "runId": 46224642466,
+    "jobId": 141226832529,
+    "cacheLeasePassed": true,
+    "workerStartupPassed": false,
+    "diagnosisPending": true
+  }
 }

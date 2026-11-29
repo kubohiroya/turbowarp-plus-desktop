@@ -19,7 +19,8 @@
 #include <unistd.h>
 
 // This helper is part of the application, never supplied by an extension or found through PATH.
-static void stop(void) { _exit(125); }
+static void stop_at(int line) { dprintf(STDERR_FILENO, "SANDBOX_LINUX:%d:errno=%d\n", line, errno); _exit(125); }
+#define stop() stop_at(__LINE__)
 static void allow_path(int rules, const char *name, uint64_t rights, int required) {
   int fd = open(name, O_PATH | O_CLOEXEC | O_NOFOLLOW);
   if (fd < 0) { if (required) stop(); return; }
