@@ -42,6 +42,8 @@ Linux候補はLandlock ABI 3以上、no_new_privs、seccompを要求する。com
 
 Windows候補はネットワーク等のcapabilityを持たないLPACとJob Objectを使う。compilerと固定runtimeファイルだけにread/execute ACLを付け、子processを禁止する。継承handleはstdin/stdoutとNULだけ。suspendedで起動してjobへ所属させてから再開し、process数・commit memory・CPU・wall timeを制限する。helper終了・親死亡時はjob全体を終了する。固定の専用AppContainer profileを再利用し、ビルドごとにprofileを増やさない。LPACでElectronが起動できるかも実OS CIの受け入れ対象であり、通常tokenへ切り替えて通さない。
 
+Windowsの起動APIが要求するOS由来のLOCALAPPDATAは、隔離process初期化の明示的blockにだけ含める。固定bootstrapがworker/依存のimport前に削除し、compilerと拒否canaryにその値が残らないことを環境検査で確認する。HOME・PATH・APPDATA・USERPROFILE・token・sourceの絶対pathは渡さない。起動のためにLPACの能力を追加するfallbackは置かない。
+
 macOS/LinuxのRSS制限は観測後の終了であり、allocation時点の厳密なRAM上限ではない。Windowsはjobのcommit制限を別途使う。全環境で入力snapshot以外のproject path・home・token・親環境変数をworkerへ渡さない。
 
 ## 検証済みの範囲
