@@ -26,7 +26,7 @@ export const connectLocalExtensionDevelopment = (vm, host, notify, onSessionsCha
       Object.assign(build, {lastLine: line, lastColumn: column, resolving: true});
       void host.resolveDiagnostic(token, build.sha256, build.sourceMapSHA256, line, column).then(diagnostic => {
         if (diagnostic && sessions.get(token) === session && session.diagnosticBuild === build) {
-          session.diagnostic = diagnostic;
+          session.diagnostic = {...diagnostic, sha256: build.sha256};
           publishSessions();
         }
       }).catch(() => {}).finally(() => { build.resolving = false; });
