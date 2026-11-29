@@ -21,9 +21,9 @@
     "correction": "Binary cache handshake; OS-required LOCALAPPDATA is removed by a fixed bootstrap before any compiler/worker import"
   },
   "latestNativeRun": {
-    "runId": 46227599765,
-    "jobId": 141236041439,
-    "headSHA": "cfb7c5fa31af60cd62465fd9e1016a43f735ba05",
+    "runId": 46227848861,
+    "jobId": 141236817974,
+    "headSHA": "1a9e64291ad1646b11af5cbc598224621bf6b9c3",
     "tests": {
       "passed": 2,
       "failed": 3,
@@ -42,5 +42,40 @@
     "https://github.com/libuv/libuv/blob/v1.52.1/src/win/winsock.c#L70-L123",
     "https://chromium.googlesource.com/chromium/src/+/main/docs/design/sandbox.md"
   ],
-  "nextDesignRequirement": "A separately reviewed Windows runtime/isolation design must satisfy the existing data, network, process and resource canaries. No capability or regular-token workaround is enabled."
+  "nextDesignRequirement": "A separately reviewed Windows runtime/isolation design must satisfy the existing data, network, process and resource canaries. No capability or regular-token workaround is enabled.",
+  "previousNativeRun": {
+    "runId": 46227599765,
+    "jobId": 141236041439,
+    "headSHA": "cfb7c5fa31af60cd62465fd9e1016a43f735ba05",
+    "tests": {
+      "passed": 2,
+      "failed": 3,
+      "skipped": 0
+    },
+    "cacheLeasePassed": true,
+    "processCreationPassed": true,
+    "workerStartupPassed": false,
+    "exitCode": 2147483651,
+    "stderr": "WSAStartup: (10107) A system call has failed.",
+    "diagnosisPending": false
+  },
+  "nativeAvailabilityRun": {
+    "runId": 46227848861,
+    "jobId": 141236817974,
+    "headSHA": "1a9e64291ad1646b11af5cbc598224621bf6b9c3",
+    "available": false,
+    "capabilityMatchesRuntime": true,
+    "toolDownloads": 0,
+    "status": 2147483651,
+    "stderr": "WSAStartup: (10107) A system call has failed."
+  },
+  "initialFullProductJob": {
+    "runId": 46224647243,
+    "jobId": 141226847318,
+    "conclusion": "cancelled",
+    "lastActiveStep": "Install locked Desktop dependencies",
+    "elapsedMinutes": 45,
+    "configuredTimeoutMinutes": 45,
+    "nsisAcceptanceReached": false
+  }
 }
