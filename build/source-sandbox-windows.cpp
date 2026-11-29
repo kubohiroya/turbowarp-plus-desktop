@@ -159,8 +159,9 @@ int wmain(int argc, wchar_t **argv) {
     startup.lpAttributeList = attributes;
     PROCESS_INFORMATION process = {};
     // Availability requires the actual Electron runtime to start within the same fixed LPAC policy.
-    const std::wstring bootstrap = probing ? L"delete process.env.LOCALAPPDATA;process.stdout.write('READY\\n')" :
-      L"delete process.env.LOCALAPPDATA;import(require('node:url').pathToFileURL(process.argv[1]).href)";
+    const std::wstring cleanup = L"for(const key of ['LOCALAPPDATA','TEMP','TMP'])delete process.env[key];";
+    const std::wstring bootstrap = cleanup + (probing ? L"process.stdout.write('READY\\n')" :
+      L"import(require('node:url').pathToFileURL(process.argv[1]).href)");
     // The broker canonicalizes every path and rejects payload links. Avoid Node walking denied host ancestors again.
     std::wstring command = quote(runtime.wstring()) +
       L" --no-stdio-init --preserve-symlinks --preserve-symlinks-main --max-old-space-size=128 --eval " + quote(bootstrap);

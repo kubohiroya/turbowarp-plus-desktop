@@ -23,6 +23,7 @@ test('the Windows LPAC token cannot read private registry credentials or persist
     assert.match(user, /^S-1-[0-9-]+$/u);
     const input = id + '\n' + user + '\n';
     const baseline = JSON.parse(run(probe, ['--inspect'], input));
+    assert.equal(baseline.appContainer, 0); assert.equal(baseline.lpac, 0);
     assert.equal(baseline.privateRead, 0); assert.equal(baseline.privateWrite, 0);
     assert.equal(baseline.persistentEnvironmentRead, 0, 'The unconfined oracle must be able to open the host key');
     const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'tw-registry-boundary-')));
@@ -34,6 +35,7 @@ test('the Windows LPAC token cannot read private registry credentials or persist
       path.resolve(__dirname, '../dist-standard-extension-tools', process.arch);
     const result = JSON.parse(run(path.join(tools, 'source-sandbox.exe'),
       [sandboxProbe, root, worker, String(process.pid), '3000', String(256 * 1024 * 1024)], input));
+    t.diagnostic(JSON.stringify({operations: result, positiveOracle: true, actualCredentialValuesRead: false}));
     assert.equal(result.appContainer, 1); assert.equal(result.lpac, 1); assert.equal(result.onlyRegistryRead, 1);
     for (const name of ['privateRead', 'privateWrite', 'persistentEnvironmentRead']) {
       assert.ok([2, 3, 5].includes(result[name]), name + ' must be denied, with a positive unconfined oracle');

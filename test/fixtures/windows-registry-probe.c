@@ -62,7 +62,8 @@ static DWORD registry_access(const wchar_t *name, REGSAM rights) {
 static int lpac(HANDLE token) {
   HANDLE impersonation = NULL; PSECURITY_DESCRIPTOR descriptor = NULL;
   if (!DuplicateToken(token, SecurityImpersonation, &impersonation)) return 0;
-  if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:(A;;0x1;;;AC)(A;;0x2;;;S-1-15-2-2)",
+  // The ordinary-token check needs a World ACE; the lowbox check must still distinguish AC (3) from LPAC (2).
+  if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"O:SYG:SYD:(A;;0x3;;;WD)(A;;0x1;;;AC)(A;;0x2;;;S-1-15-2-2)",
       SDDL_REVISION_1, &descriptor, NULL)) { CloseHandle(impersonation); return 0; }
   GENERIC_MAPPING mapping = {0, 0, 0, 3};
   PRIVILEGE_SET privileges; DWORD size = sizeof(privileges), granted = 0; BOOL status = FALSE;
