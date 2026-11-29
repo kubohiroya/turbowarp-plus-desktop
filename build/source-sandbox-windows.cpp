@@ -63,6 +63,10 @@ int wmain(int argc, wchar_t **argv) {
   PPROC_THREAD_ATTRIBUTE_LIST attributes = nullptr;
   int result = 125;
   try {
+    // Experimental offline Node builds skip stdio initialization at compile time.
+    // This selects arguments only; the token, ACLs, handles and job policy stay identical.
+    const bool offline_runtime = argc > 1 && std::wstring(argv[1]) == L"--offline-runtime";
+    if (offline_runtime) { --argc; ++argv; }
     const bool probing = argc == 3 && std::wstring(argv[1]) == L"--probe";
     check(argc == 7 || probing);
     // Requiring the LPAC creation attribute is intentional. A regular-token fallback is never attempted.
@@ -143,8 +147,8 @@ int wmain(int argc, wchar_t **argv) {
     const std::wstring bootstrap = cleanup + (probing ? L"process.stdout.write('READY\\n')" :
       L"import(require('node:url').pathToFileURL(process.argv[1]).href)");
     // The broker canonicalizes every path and rejects payload links. Avoid Node walking denied host ancestors again.
-    std::wstring command = quote(runtime.wstring()) +
-      L" --no-stdio-init --preserve-symlinks --preserve-symlinks-main --max-old-space-size=128 --eval " + quote(bootstrap);
+    std::wstring command = quote(runtime.wstring()) + (offline_runtime ? L"" : L" --no-stdio-init") +
+      L" --preserve-symlinks --preserve-symlinks-main --max-old-space-size=128 --eval " + quote(bootstrap);
     if (!probing) command += L" " + quote(worker.wstring());
     // The OS-only profile locator is removed before the compiler import. PATH, HOME, tokens and project paths are absent.
     std::wstring environment = L"ELECTRON_RUN_AS_NODE=1\0"s + L"LOCALAPPDATA=" + local_app_data + L"\0"s + L"RAYON_NUM_THREADS=2\0"s +

@@ -87,7 +87,7 @@ const policy = `(version 1)
     (subpath (param "FRAMEWORKS")) (literal (param "INFO"))
     (literal (param "RUNTIME")) (subpath (param "COMPILER")))))`;
 
-function runSourceWorker ({executable, appRoot, worker, helper, platform = process.platform}, request, signal,
+function runSourceWorker ({executable, appRoot, worker, helper, platform = process.platform, offlineRuntime = false}, request, signal,
   {timeoutMs = 15_000, outputLimit = 9 * MiB, residentLimit = 256 * MiB, sampleMs = 100, diagnostics} = {}) {
   if (signal.aborted) return Promise.reject(cancelled());
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000 ||
@@ -100,7 +100,7 @@ function runSourceWorker ({executable, appRoot, worker, helper, platform = proce
       '-D', `FRAMEWORKS=${appRoot}/Frameworks`, '-D', `INFO=${appRoot}/Info.plist`, '-D', `RUNTIME=${executable}`,
       '-D', `COMPILER=${path.dirname(worker)}`, '-p', policy,
       executable, '--max-old-space-size=128', worker
-    ]] : [helper, [executable, path.dirname(worker), worker,
+    ]] : [helper, [...(platform === 'win32' && offlineRuntime ? ['--offline-runtime'] : []), executable, path.dirname(worker), worker,
       ...(platform === 'win32' ? [String(process.pid), String(timeoutMs), String(residentLimit)] : [])]];
     if (!command[0]) return reject(failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE'));
     const child = spawn(command[0], command[1], {cwd: path.dirname(worker),

@@ -36,10 +36,11 @@ test('the Windows LPAC token cannot read private registry credentials or persist
     const result = JSON.parse(run(path.join(tools, 'source-sandbox.exe'),
       [sandboxProbe, root, worker, String(process.pid), '3000', String(256 * 1024 * 1024)], input));
     t.diagnostic(JSON.stringify({operations: result, positiveOracle: true, actualCredentialValuesRead: false}));
-    assert.equal(result.appContainer, 1); assert.equal(result.lpac, 1); assert.equal(result.onlyRegistryRead, 1);
+    if (process.env.TW_PLUS_SOURCE_BUILD_EVIDENCE) await fs.writeFile(process.env.TW_PLUS_SOURCE_BUILD_EVIDENCE + '-registry.json',
+      JSON.stringify({operations: result, positiveOracle: true, actualCredentialValuesRead: false}, null, 2) + '\n');
+    assert.equal(result.appContainer, 1); assert.equal(result.lpac, 1);
+    assert.equal(result.capabilityCount, 0); assert.equal(result.onlyRegistryRead, 0);
     for (const name of ['privateRead', 'privateWrite', 'persistentEnvironmentRead']) {
       assert.ok([2, 3, 5].includes(result[name]), name + ' must be denied, with a positive unconfined oracle');
     }
-    if (process.env.TW_PLUS_SOURCE_BUILD_EVIDENCE) await fs.writeFile(process.env.TW_PLUS_SOURCE_BUILD_EVIDENCE + '-registry.json',
-      JSON.stringify({operations: result, positiveOracle: true, actualCredentialValuesRead: false}, null, 2) + '\n');
   });

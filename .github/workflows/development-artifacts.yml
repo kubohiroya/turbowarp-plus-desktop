@@ -6,7 +6,7 @@ on:
       verification:
         description: Verification scope
         type: choice
-        options: [full, native, d3, package]
+        options: [full, native, d3, package, windows-runtime]
         default: full
       native_platform:
         description: Native source host
@@ -37,6 +37,64 @@ permissions:
   contents: read
 
 jobs:
+  windows-offline-runtime:
+    if: github.event_name == 'workflow_dispatch' && inputs.verification == 'windows-runtime'
+    name: Experimental offline Node / zero-capability Windows LPAC
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          repository: nodejs/node
+          ref: ce7aaf1cee78b8cf0ce17364260535c418d3ed26
+          path: dist/offline-node-source
+          persist-credentials: false
+      - name: Patch only the reviewed offline Node sources
+        run: node scripts/patch-windows-offline-runtime.mjs dist/offline-node-source
+      - name: Build the fixed runtime without npm, inspector or Intl
+        shell: cmd
+        working-directory: dist/offline-node-source
+        env:
+          config_flags: --without-inspector
+        run: vcbuild.bat x64 vs2022 nonpm nocorepack without-intl no-cctest no-NODE-OPTIONS openssl-no-asm
+      - run: npm run prepare:source-check
+      - uses: actions/checkout@v4
+        with:
+          repository: kubohiroya/turbowarp-extension-template
+          ref: 13ff059a303963e583ca1d7a7f06ca158d05ae71
+          path: source-template
+          persist-credentials: false
+      - name: Verify startup, all OS denial checks and the fixed compiler
+        env:
+          TW_PLUS_SOURCE_PRODUCT_TEMPLATE: ${{ github.workspace }}/source-template
+        run: node scripts/verify-windows-offline-runtime.mjs dist/offline-node-source/Release/node.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-windows-offline-runtime-prototype
+          path: |
+            dist/native-source-evidence/
+            dist/offline-node-source/Release/node.exe
+            dist/offline-node-source/LICENSE
+            build/windows-offline-runtime.json
+          if-no-files-found: error
+          retention-days: 14
   d3-fixture:
     if: github.event_name == 'workflow_dispatch' && inputs.verification == 'd3'
     uses: ./.github/workflows/d3.yml
@@ -86,7 +144,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   source-intel:
-    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package'
+    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package' && inputs.verification != 'windows-runtime'
     name: Native source / macOS Intel
     runs-on: macos-15-intel
     timeout-minutes: 20
@@ -126,7 +184,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   source-capability:
-    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package'
+    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package' && inputs.verification != 'windows-runtime'
     name: Source capability / ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -141,7 +199,7 @@ jobs:
           node-version: 26
       - run: node --test test/source-build-capability.test.js
   package:
-    if: inputs.verification != 'native' && inputs.verification != 'd3'
+    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'windows-runtime'
     name: ${{ matrix.os }} / ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45

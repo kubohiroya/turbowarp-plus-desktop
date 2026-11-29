@@ -1,0 +1,17 @@
+{
+  "formatVersion": 1,
+  "recipe": "turbowarp-windows-offline-node-v1",
+  "status": "experimental; not a product runtime or published asset",
+  "platform": "win32",
+  "arch": "x64",
+  "nodeVersion": "24.22.1",
+  "sourceCommit": "ce7aaf1cee78b8cf0ce17364260535c418d3ed26",
+  "sourceFiles": {
+    "deps/uv/src/win/winsock.c": "f9621966b332d29926ac6471b0aa08ef4f46be0b58cde852155592dc4de88590",
+    "src/node.cc": "2965f4436e22e8d38baffc66d54e718d2ca6394993acd355830a98f5b6130bf3"
+  },
+  "capabilities": [],
+  "hostRegistryAclMutation": false,
+  "unrestrictedFallback": false,
+  "distribution": "undecided until native denial, compiler, size and cache tests pass"
+}

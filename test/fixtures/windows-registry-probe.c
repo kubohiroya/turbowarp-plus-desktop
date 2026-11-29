@@ -127,6 +127,7 @@ void WINAPI probe_entry(void) {
     CloseHandle(token); fail(26);
   }
   append("{\"appContainer\":"); number(app_container); append(",\"lpac\":"); number((DWORD) lpac(token));
+  append(",\"capabilityCount\":"); number(capabilities->GroupCount);
   append(",\"onlyRegistryRead\":"); number(capabilities->GroupCount == 1 && EqualSid(capabilities->Groups[0].Sid, registry));
   append(",\"privateRead\":"); number(registry_access(key, KEY_QUERY_VALUE));
   append(",\"privateWrite\":"); number(registry_access(key, KEY_SET_VALUE));

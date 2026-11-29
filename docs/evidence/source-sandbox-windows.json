@@ -5,8 +5,8 @@
   "status": "Windows source capability disabled; registryRead candidate rejected and withdrawal verified",
   "compiler": "official Zig 0.17.1 / x86_64-windows-gnu",
   "productCompiler": "MSVC on windows-2025",
-  "sourceSHA256": "14a5134240f50ad4a929621411d3050f88cac5a188bbd2eb79f3208d92f51c50",
-  "crossBinarySHA256": "73786e0027c9110fcebe17550752e4507ec05c1f02ebfbbb40a8206cfddf1baa",
+  "sourceSHA256": "e97aeae54fa076b25b7f7f119d97e1c006530f8ecd6a5857d45c8a99619213e3",
+  "crossBinarySHA256": "3b30b0ab9d563788a8e2ccc7cca8a99c8a0398455996ba918e1c18f2e955dd70",
   "nativePassed": false,
   "networkCapabilities": [],
   "unrestrictedFallback": false,
@@ -177,5 +177,47 @@
     },
     "actualCredentialValuesRead": false,
     "failure": "WSAStartup 10107 without the rejected capability"
+  },
+  "offlineRuntimePrototype": {
+    "status": "local prototype only; Windows runtime has not been built or executed",
+    "recipeFile": "build/windows-offline-runtime.json",
+    "design": "docs/windows-offline-runtime.md",
+    "nodeVersion": "24.22.1",
+    "nodeSourceCommit": "ce7aaf1cee78b8cf0ce17364260535c418d3ed26",
+    "capabilities": [],
+    "productBuilderUsesPrototype": false,
+    "windowsRuntimeNativePassed": false,
+    "productCacheIntegrationVerified": false,
+    "nsisStarted": false,
+    "localValidation": {
+      "exactSourceAccepted": true,
+      "alteredSourceRejected": true,
+      "repeatedPatchRejected": true,
+      "windowsHelperCrossCompilePassed": true,
+      "windowsRegistryFixtureCrossCompilePassed": true,
+      "targetedUnits": {
+        "passed": 7,
+        "failed": 0,
+        "unselectedNativeTests": 2
+      },
+      "macosSharedNativeFirst": {
+        "passed": 4,
+        "failed": 1,
+        "skipped": 0,
+        "failure": "parent death case; root cause not determined"
+      },
+      "macosOwnerDiagnostics": {
+        "attempts": 5,
+        "passed": 5,
+        "failed": 0
+      },
+      "macosSharedNativeFinal": {
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "priorWithdrawalHelperSourceSHA256": "14a5134240f50ad4a929621411d3050f88cac5a188bbd2eb79f3208d92f51c50",
+    "priorWithdrawalResultsAreNotOfflineRuntimeAcceptance": true
   }
 }

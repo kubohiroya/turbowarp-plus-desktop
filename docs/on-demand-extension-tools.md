@@ -53,7 +53,7 @@ macOS/LinuxのRSS制限は観測後の終了であり、allocation時点の厳�
 | macOS arm64 | 実Electronのheadless native 5件、同梱runtimeの8件、新製品renderer/IPC/Loaderの保存再読込みが成功 | 配信asset/署名済み配布物の確認 |
 | macOS x64 | Rosettaの5件/既存8件に加え、物理Intel `macos-15-intel` の5件成功・skip 0 | 配信asset/署名済み配布物の確認 |
 | Linux x64 | 最終AppImage展開後のASAR/同梱Electronで5件成功・skip 0、4成果物hash一致 | 署名済み安定版・live配信 |
-| Windows x64 | 起動/compile候補は5件成功、persistent Environment拒否が不成立で撤回。能力0/取得0へ復帰 | registryReadなしで起動できる境界方式。最終NSISは未実施 |
+| Windows x64 | 起動/compile候補は5件成功、persistent Environment拒否が不成立で撤回。能力0/取得0へ復帰 | [能力0 LPAC向けoffline runtimeの試作](windows-offline-runtime.md)。実OS/製品接続/最終NSISは未実施 |
 
 macOSの5件は、kernel lockの競合/親死亡復旧、main死亡時のworker停止、範囲外read/write/chmod・signal・process・network・環境漏洩の拒否、timeout/取消/出力/RSS制限、必要時取得からlocal/GitHub snapshotのcompile・共有・削除後再取得を含む。取得経路は固定archiveを返すテストbrokerであり、公開CDNからのlive取得成功を意味しない。Template commitは `13ff059a303963e583ca1d7a7f06ca158d05ae71`。arm64/x64の全4成果物hashは一致し、既存の公開Toolchain/製品検証の値とも一致した。
 
