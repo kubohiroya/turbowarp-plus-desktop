@@ -6,6 +6,7 @@
 #include <userenv.h>
 #include <sddl.h>
 #include <aclapi.h>
+#include <shlobj.h>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -66,6 +67,18 @@ int wmain(int argc, wchar_t **argv) {
     // Requiring the LPAC creation attribute is intentional. A regular-token fallback is never attempted.
     check(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "InitializeProcThreadAttributeList") != nullptr);
     if (argc == 2) return 0;
+    // AppContainer creation consults the launcher's profile location. The child still receives only its explicit block.
+    wchar_t windows[MAX_PATH]; check(GetWindowsDirectoryW(windows, MAX_PATH) > 0);
+    check(SetEnvironmentVariableW(L"SystemRoot", windows));
+    const struct {const KNOWNFOLDERID *folder; const wchar_t *name;} locations[] = {
+      {&FOLDERID_LocalAppData, L"LOCALAPPDATA"}, {&FOLDERID_RoamingAppData, L"APPDATA"}, {&FOLDERID_Profile, L"USERPROFILE"}
+    };
+    for (const auto &location : locations) {
+      PWSTR value = nullptr;
+      check(SUCCEEDED(SHGetKnownFolderPath(*location.folder, 0, nullptr, &value)));
+      bool restored = SetEnvironmentVariableW(location.name, value) != FALSE;
+      CoTaskMemFree(value); check(restored);
+    }
     std::filesystem::path runtime = std::filesystem::canonical(argv[1]);
     std::filesystem::path compiler = std::filesystem::canonical(argv[2]);
     std::filesystem::path worker = std::filesystem::canonical(argv[3]);
@@ -133,7 +146,6 @@ int wmain(int argc, wchar_t **argv) {
     PROCESS_INFORMATION process = {};
     std::wstring command = quote(runtime.wstring()) + L" --max-old-space-size=128 " + quote(worker.wstring());
     // Only the system directory and compiler settings are inherited. User PATH, HOME, tokens and project paths are absent.
-    wchar_t windows[MAX_PATH]; check(GetWindowsDirectoryW(windows, MAX_PATH) > 0);
     std::wstring environment = L"ELECTRON_RUN_AS_NODE=1\0"s + L"RAYON_NUM_THREADS=2\0"s +
       L"SystemRoot=" + windows + L"\0"s + L"UV_THREADPOOL_SIZE=2\0\0"s;
     check(CreateProcessW(runtime.c_str(), command.data(), nullptr, nullptr, TRUE,

@@ -5,11 +5,19 @@
   "status": "cross-compiled; native LPAC and Electron acceptance pending",
   "compiler": "official Zig 0.17.1 / x86_64-windows-gnu",
   "productCompiler": "MSVC on windows-2025",
-  "sourceSHA256": "57b41cba6159be9a01e07b805274b5dc701bf8d5f2bb5224292b35b1a246c406",
-  "crossBinarySHA256": "cc70116aaef62382f2793950e5cc458ba4c02ac26f5b804108a5dbcf5b61b2ab",
+  "sourceSHA256": "dc4f707b260ddf4777448887f9c56a9815c84e37f5f27c2989a2d0f6bd8f164c",
+  "crossBinarySHA256": "026e8fa695570affce76b3b9feb1234befde0b68a56fcbaf94f872fc14ac68c5",
   "nativePassed": false,
   "networkCapabilities": [],
   "unrestrictedFallback": false,
   "profile": "one fixed application-owned profile; no per-job growth",
-  "parentDeath": "native supervisor plus JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE"
+  "parentDeath": "native supervisor plus JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE",
+  "initialNativeRun": {
+    "runId": 46225949617,
+    "jobId": 141230937249,
+    "cacheLeasePassed": true,
+    "workerStartupPassed": false,
+    "failure": "CreateProcessW ERROR_ENVVAR_NOT_FOUND (203)",
+    "correction": "Restore OS-derived profile locations in the trusted launcher only; child environment remains the explicit four entries"
+  }
 }

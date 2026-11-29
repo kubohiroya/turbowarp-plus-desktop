@@ -119,7 +119,7 @@ export async function prepareDistribution (payload) {
       lock.platform === 'darwin' ? 'source-sandbox-macos.c' : 'source-sandbox-linux.c');
     if (windows && process.platform === 'win32') {
       execFileSync('cl.exe', ['/nologo', '/std:c++17', '/EHsc', '/O2', '/MT', source, '/Fe:' + helper,
-        '/Fo:' + path.join(target, 'source-sandbox.obj'), '/link', 'userenv.lib', 'advapi32.lib', 'ole32.lib'], {stdio: 'inherit'});
+        '/Fo:' + path.join(target, 'source-sandbox.obj'), '/link', 'userenv.lib', 'advapi32.lib', 'ole32.lib', 'shell32.lib', 'uuid.lib'], {stdio: 'inherit'});
     } else if (windows) {
       throw new Error('Build the Windows sandbox on Windows with MSVC');
     } else if (lock.platform === 'darwin') {
