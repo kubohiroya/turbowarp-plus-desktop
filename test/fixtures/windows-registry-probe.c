@@ -4,27 +4,63 @@
 #endif
 #include <windows.h>
 #include <sddl.h>
-#include <stdio.h>
-#include <string.h>
-#include <wchar.h>
 
-// Native test fixture only. It creates/deletes a uniquely named fake secret, never an existing host key.
+// Test-only Win32 entry point: no CRT startup, console device, locale or filesystem initialization.
 static const wchar_t *prefix = L"Software\\TurboWarpPlusSandboxProbe\\";
+static BYTE token_data[4096];
+static char input[2048], output[1024];
+static wchar_t identifier[64], user[256], key[768], environment[512], mode[64];
+static size_t output_length;
+static DECLSPEC_NORETURN void fail(DWORD code) { ExitProcess(code); }
+static size_t wide_length(const wchar_t *value) {
+  const volatile wchar_t *source = value;
+  size_t n = 0; while (source[n]) ++n; return n;
+}
+static void append_wide(wchar_t *buffer, size_t capacity, const wchar_t *value) {
+  size_t n = wide_length(buffer);
+  volatile wchar_t *target = buffer;
+  while (*value) { if (n + 1 >= capacity) fail(30); target[n++] = *value++; }
+  target[n] = 0;
+}
+static int equal(const wchar_t *a, const wchar_t *b) {
+  while (*a && *a == *b) { ++a; ++b; } return *a == *b;
+}
+static const wchar_t *argument(const wchar_t *source, wchar_t *buffer, size_t capacity) {
+  while (*source == L' ' || *source == L'\t') ++source;
+  int quoted = *source == L'"'; if (quoted) ++source;
+  size_t n = 0;
+  while (*source && (quoted ? *source != L'"' : *source != L' ' && *source != L'\t')) {
+    if (n + 1 >= capacity) fail(31); buffer[n++] = *source++;
+  }
+  buffer[n] = 0; if (quoted && *source == L'"') ++source; return source;
+}
 static int guid(const wchar_t *value) {
-  if (wcslen(value) != 36) return 0;
+  if (wide_length(value) != 36) return 0;
   for (int i = 0; i < 36; ++i) if (!((value[i] >= L'0' && value[i] <= L'9') ||
       (value[i] >= L'a' && value[i] <= L'f') || value[i] == L'-')) return 0;
   return 1;
 }
-static int registry_access(const wchar_t *key, REGSAM rights) {
+static void write_bytes(const char *bytes, DWORD length) {
+  DWORD written = 0;
+  if (!WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), bytes, length, &written, NULL) || written != length) fail(32);
+}
+static void append(const char *value) {
+  volatile char *target = output;
+  while (*value) { if (output_length + 1 >= sizeof(output)) fail(33); target[output_length++] = *value++; }
+}
+static void number(DWORD value) {
+  char digits[16]; size_t n = 0;
+  do { digits[n++] = (char) ('0' + value % 10); value /= 10; } while (value);
+  while (n) { char text[2] = {digits[--n], 0}; append(text); }
+}
+static DWORD registry_access(const wchar_t *name, REGSAM rights) {
   HKEY handle = NULL;
-  LSTATUS result = RegOpenKeyExW(HKEY_USERS, key, 0, rights, &handle);
+  LSTATUS result = RegOpenKeyExW(HKEY_USERS, name, 0, rights, &handle);
   if (handle) RegCloseKey(handle);
-  return (int) result;
+  return (DWORD) result;
 }
 static int lpac(HANDLE token) {
-  HANDLE impersonation = NULL;
-  PSECURITY_DESCRIPTOR descriptor = NULL;
+  HANDLE impersonation = NULL; PSECURITY_DESCRIPTOR descriptor = NULL;
   if (!DuplicateToken(token, SecurityImpersonation, &impersonation)) return 0;
   if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:(A;;0x1;;;AC)(A;;0x2;;;S-1-15-2-2)",
       SDDL_REVISION_1, &descriptor, NULL)) { CloseHandle(impersonation); return 0; }
@@ -34,48 +70,65 @@ static int lpac(HANDLE token) {
   LocalFree(descriptor); CloseHandle(impersonation);
   return checked && status && granted == 2;
 }
-int wmain(int argc, wchar_t **argv) {
-  if (argc == 3 && (wcscmp(argv[1], L"--create") == 0 || wcscmp(argv[1], L"--delete") == 0)) {
-    if (!guid(argv[2])) return 10;
-    wchar_t key[256]; swprintf_s(key, 256, L"%ls%ls", prefix, argv[2]);
-    if (wcscmp(argv[1], L"--delete") == 0) return (int) RegDeleteTreeW(HKEY_CURRENT_USER, key);
+void WINAPI probe_entry(void) {
+  // Skip the executable token without materializing or canonicalizing its host ancestors.
+  const wchar_t *command = GetCommandLineW();
+  while (*command == L' ' || *command == L'\t') ++command;
+  if (*command == L'"') { ++command; while (*command && *command != L'"') ++command; if (*command) ++command; }
+  else while (*command && *command != L' ' && *command != L'\t') ++command;
+  command = argument(command, mode, 64);
+  if (equal(mode, L"--create") || equal(mode, L"--delete")) {
+    argument(command, identifier, 64); if (!guid(identifier)) fail(10);
+    append_wide(key, 768, prefix); append_wide(key, 768, identifier);
+    if (equal(mode, L"--delete")) fail((DWORD) RegDeleteTreeW(HKEY_CURRENT_USER, key));
     HKEY handle = NULL; DWORD disposition = 0;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, key, 0, NULL, 0, KEY_SET_VALUE, NULL, &handle, &disposition) != ERROR_SUCCESS) return 11;
-    if (disposition != REG_CREATED_NEW_KEY) { RegCloseKey(handle); return 12; }
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, key, 0, NULL, 0, KEY_SET_VALUE, NULL, &handle, &disposition) != ERROR_SUCCESS) fail(11);
+    if (disposition != REG_CREATED_NEW_KEY) { RegCloseKey(handle); fail(12); }
     const wchar_t value[] = L"fake-test-credential";
     LSTATUS result = RegSetValueExW(handle, L"credential", 0, REG_SZ, (const BYTE *) value, (DWORD) sizeof(value));
-    RegCloseKey(handle); if (result != ERROR_SUCCESS) return 13;
-    HANDLE token = NULL; BYTE data[4096]; DWORD size = 0; LPWSTR sid = NULL;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return 14;
-    BOOL ok = GetTokenInformation(token, TokenUser, data, sizeof(data), &size);
-    CloseHandle(token); if (!ok || !ConvertSidToStringSidW(((TOKEN_USER *) data)->User.Sid, &sid)) return 15;
-    wprintf(L"%ls\n", sid); LocalFree(sid); return 0;
+    RegCloseKey(handle); if (result != ERROR_SUCCESS) { RegDeleteTreeW(HKEY_CURRENT_USER, key); fail(13); }
+    HANDLE token = NULL; DWORD size = 0; LPWSTR sid = NULL;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) { RegDeleteTreeW(HKEY_CURRENT_USER, key); fail(14); }
+    BOOL ok = GetTokenInformation(token, TokenUser, token_data, sizeof(token_data), &size);
+    CloseHandle(token);
+    if (!ok || !ConvertSidToStringSidW(((TOKEN_USER *) token_data)->User.Sid, &sid)) { RegDeleteTreeW(HKEY_CURRENT_USER, key); fail(15); }
+    // A textual SID contains only ASCII; no credential values are returned.
+    const wchar_t *cursor = sid;
+    while (*cursor) { if (*cursor > 127) fail(16); char text[2] = {(char) *cursor++, 0}; append(text); }
+    LocalFree(sid);
+    append("\n"); write_bytes(output, (DWORD) output_length); fail(0);
   }
-  // The sandbox helper passes fixed Electron flags, which this native fixture does not interpret.
-  char input[2048]; size_t length = fread(input, 1, sizeof(input) - 1, stdin); input[length] = 0;
-  char *newline = strchr(input, '\n'); if (!newline) return 20; *newline++ = 0;
-  wchar_t identifier[64], user[256];
-  if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, input, -1, identifier, 64) || !guid(identifier)) return 21;
-  newline[strcspn(newline, "\r\n")] = 0;
-  if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, newline, -1, user, 256)) return 22;
-  PSID valid_user = NULL;
-  if (!ConvertStringSidToSidW(user, &valid_user)) return 23;
-  LocalFree(valid_user);
-  wchar_t key[768], environment[512];
-  swprintf_s(key, 768, L"%ls\\%ls%ls", user, prefix, identifier);
-  swprintf_s(environment, 512, L"%ls\\Environment", user);
-  HANDLE token = NULL; DWORD size = 0, app_container = 0; BYTE data[4096];
-  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &token)) return 24;
+  size_t length = 0;
+  for (;;) {
+    DWORD count = 0;
+    if (!ReadFile(GetStdHandle(STD_INPUT_HANDLE), input + length, (DWORD) (sizeof(input) - 1 - length), &count, NULL)) {
+      if (GetLastError() == ERROR_BROKEN_PIPE) break; fail(20);
+    }
+    if (!count) break;
+    length += count; if (length >= sizeof(input) - 1) fail(20);
+  }
+  input[length] = 0;
+  size_t split = 0; while (split < length && input[split] != '\n') ++split;
+  if (split == length) fail(20); input[split++] = 0;
+  if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, input, -1, identifier, 64) || !guid(identifier)) fail(21);
+  size_t end = split; while (end < length && input[end] != '\r' && input[end] != '\n') ++end; input[end] = 0;
+  if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, input + split, -1, user, 256)) fail(22);
+  PSID valid_user = NULL; if (!ConvertStringSidToSidW(user, &valid_user)) fail(23); LocalFree(valid_user);
+  append_wide(key, 768, user); append_wide(key, 768, L"\\"); append_wide(key, 768, prefix); append_wide(key, 768, identifier);
+  append_wide(environment, 512, user); append_wide(environment, 512, L"\\Environment");
+  HANDLE token = NULL; DWORD size = 0, app_container = 0;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &token)) fail(24);
   if (!GetTokenInformation(token, TokenIsAppContainer, &app_container, sizeof(app_container), &size) ||
-      !GetTokenInformation(token, TokenCapabilities, data, sizeof(data), &size)) { CloseHandle(token); return 25; }
-  TOKEN_GROUPS *capabilities = (TOKEN_GROUPS *) data;
+      !GetTokenInformation(token, TokenCapabilities, token_data, sizeof(token_data), &size)) { CloseHandle(token); fail(25); }
+  TOKEN_GROUPS *capabilities = (TOKEN_GROUPS *) token_data;
   PSID registry = NULL;
   if (!ConvertStringSidToSidW(L"S-1-15-3-1024-1065365936-1281604716-3511738428-1654721687-432734479-3232135806-4053264122-3456934681", &registry)) {
-    CloseHandle(token); return 26;
+    CloseHandle(token); fail(26);
   }
-  int exact = capabilities->GroupCount == 1 && EqualSid(capabilities->Groups[0].Sid, registry);
-  printf("{\"appContainer\":%lu,\"lpac\":%d,\"onlyRegistryRead\":%d,\"privateRead\":%d,\"privateWrite\":%d,\"persistentEnvironmentRead\":%d}\n",
-    app_container, lpac(token), exact, registry_access(key, KEY_QUERY_VALUE), registry_access(key, KEY_SET_VALUE),
-    registry_access(environment, KEY_QUERY_VALUE));
-  LocalFree(registry); CloseHandle(token); return 0;
+  append("{\"appContainer\":"); number(app_container); append(",\"lpac\":"); number((DWORD) lpac(token));
+  append(",\"onlyRegistryRead\":"); number(capabilities->GroupCount == 1 && EqualSid(capabilities->Groups[0].Sid, registry));
+  append(",\"privateRead\":"); number(registry_access(key, KEY_QUERY_VALUE));
+  append(",\"privateWrite\":"); number(registry_access(key, KEY_SET_VALUE));
+  append(",\"persistentEnvironmentRead\":"); number(registry_access(environment, KEY_QUERY_VALUE)); append("}\n");
+  LocalFree(registry); CloseHandle(token); write_bytes(output, (DWORD) output_length); fail(0);
 }

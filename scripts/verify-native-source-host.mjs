@@ -55,9 +55,9 @@ const testFiles = ['test/native-source-sandbox.test.js'];
 if (process.platform === 'win32') {
   const directory = path.join(root, 'dist/native-test-tools'); await mkdir(directory, {recursive: true});
   const probe = path.join(directory, 'windows-registry-probe.exe');
-  execFileSync('cl.exe', ['/nologo', '/std:c17', '/O2', '/MT', '/W4', '/WX',
+  execFileSync('cl.exe', ['/nologo', '/std:c17', '/O2', '/GS-', '/Zl', '/W4', '/WX',
     path.join(root, 'test/fixtures/windows-registry-probe.c'), '/Fe:' + probe, '/Fo:' + probe + '.obj',
-    '/link', 'advapi32.lib'], {cwd: root, stdio: 'inherit'});
+    '/link', '/NODEFAULTLIB', '/ENTRY:probe_entry', '/SUBSYSTEM:CONSOLE', 'kernel32.lib', 'advapi32.lib'], {cwd: root, stdio: 'inherit'});
   environment.TW_PLUS_SOURCE_BUILD_REGISTRY_PROBE = probe;
   testFiles.push('test/windows-source-registry.test.js');
 }

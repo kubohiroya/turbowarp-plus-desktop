@@ -104,9 +104,16 @@ test('the native backend denies external data, filesystem changes, subprocesses,
     const privateFile = path.join(root, 'private.txt'); await fs.writeFile(privateFile, 'canary data');
     const outside = spawn(executable, ['-e', 'setTimeout(()=>{}, 59000)'], {env: {ELECTRON_RUN_AS_NODE: '1'}, stdio: 'ignore'});
     t.after(() => outside.kill('SIGKILL'));
-    const server = net.createServer(socket => socket.end());
+    let connections = 0;
+    const server = net.createServer(socket => { connections++; socket.end(); });
     await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
     t.after(() => server.close());
+    const accepted = new Promise(resolve => server.once('connection', resolve));
+    await new Promise((resolve, reject) => {
+      const connection = net.connect(server.address().port, '127.0.0.1');
+      connection.once('error', reject); connection.once('connect', () => { connection.destroy(); resolve(); });
+    });
+    await accepted; assert.equal(connections, 1, 'The unconfined oracle must reach the listener'); connections = 0;
     await fs.writeFile(worker, `
       const fs=require('node:fs'), net=require('node:net'), child=require('node:child_process');
       const denied=operation=>{try{operation();return 'allowed';}catch(error){return error.code;}};
@@ -117,7 +124,9 @@ test('the native backend denies external data, filesystem changes, subprocesses,
         spawn:child.spawnSync(process.execPath,['-e','process.exit(0)']).error?.code??'allowed',
         env:Object.keys(process.env).sort()};
       const connection=net.connect(${server.address().port},'127.0.0.1');
-      const finish=network=>{connection.destroy();results.network=network;
+      let finished=false;
+      const deadline=setTimeout(()=>finish('ETIMEDOUT'),1500);
+      const finish=network=>{if(finished)return;finished=true;clearTimeout(deadline);connection.destroy();results.network=network;
         console.log(JSON.stringify({formatVersion:1,files:[['result',Buffer.from(JSON.stringify(results)).toString('base64')],['a',''],['b',''],['c','']]}));};
       connection.once('connect',()=>finish('allowed'));connection.once('error',error=>finish(error.code));
     `);
@@ -128,8 +137,10 @@ test('the native backend denies external data, filesystem changes, subprocesses,
     const result = JSON.parse((await run()).files.get('result'));
     for (const name of ['read', 'write', 'chmod', 'signal', 'spawn', 'network']) {
       assert.notEqual(result[name], 'allowed', name + ' must be denied by the operating system');
+      if (name === 'network' && process.platform === 'win32' && result[name] === 'ETIMEDOUT') continue;
       assert.match(result[name], /^(EACCES|EPERM|EIO|ENOSYS|UNKNOWN)$/u, name);
     }
+    assert.equal(connections, 0, 'No isolated connection may reach the positively verified listener');
     assert.deepEqual(result.env.map(name => name.toUpperCase()).sort(),
       ['ELECTRON_RUN_AS_NODE', 'RAYON_NUM_THREADS', ...(process.platform === 'win32' ? ['SYSTEMROOT'] : []), 'UV_THREADPOOL_SIZE'].sort());
     assert.equal(await fs.readFile(privateFile, 'utf8'), 'canary data');
@@ -145,7 +156,7 @@ test('the native backend denies external data, filesystem changes, subprocesses,
     await assert.rejects(run(undefined, {residentLimit: 128 * 1024 * 1024, sampleMs: 20, timeoutMs: 8000}),
       {code: 'LOCAL_EXTENSION_SOURCE_LIMIT'});
     if (process.env.TW_PLUS_SOURCE_BUILD_EVIDENCE) await fs.writeFile(process.env.TW_PLUS_SOURCE_BUILD_EVIDENCE + '-boundary.json',
-      JSON.stringify({platform: process.platform, arch: process.arch, operations: result,
+      JSON.stringify({platform: process.platform, arch: process.arch, operations: result, networkPositiveOracle: true, isolatedConnections: connections,
         outputLimit: true, timeout: true, cancellation: true, memoryLimit: true}, null, 2) + '\n');
   });
 
