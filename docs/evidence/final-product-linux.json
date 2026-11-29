@@ -1,0 +1,106 @@
+{
+  "formatVersion": 1,
+  "platform": "linux",
+  "arch": "x64",
+  "scope": "Final development AppImage extracted on its native host",
+  "runner": "ubuntu-24.04",
+  "headSHA": "cb291a301126be13d2e524e0533035509e04894b",
+  "runId": 46229919188,
+  "jobId": 141243206030,
+  "artifactId": 15297414339,
+  "artifactURL": "https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46229919188/artifacts/15297414339",
+  "distributionName": "TurboWarp-Plus-Desktop-development-1.19.0-linux-x64.AppImage",
+  "originalArtifact": {
+    "name": "TurboWarp Plus Desktop-linux-x86_64-1.19.0.AppImage",
+    "bytes": 196633100,
+    "sha256": "79e438591645cdf1efd49b45f8bd489c4b02e876f6b6889a562185b60424ad62"
+  },
+  "executableSHA256": "b52bd49b56f0deb8c30cd25a72fdda71ff07f8e72aa502f2f8851a8c1d3ca239",
+  "appAsarSHA256": "c2c4ea69df96dfe7fd9810a90ccc06a0daa783d27e02a671ee0b5110d187ec68",
+  "buildInfo": {
+    "desktopRevision": "cb291a301126be13d2e524e0533035509e04894b",
+    "desktopDirty": false,
+    "desktopVersion": "1.19.0",
+    "electronVersion": "43.8.4",
+    "editorRevision": "a5d157bca22ddf5ecc7325151840413c50ff3acb",
+    "guiRevision": "ee8b44bfc8a40aa9afd62e459c6801216d7d01eb",
+    "vmRevision": "bf7040f667a15bd93b0149085311bd1655a9af1a",
+    "editorWorkbench": {
+      "package": "@kubohiroya/turbowarp-plus-editor-workbench",
+      "version": "0.52.3",
+      "resolved": "https://registry.npmjs.org/@kubohiroya/turbowarp-plus-editor-workbench/-/turbowarp-plus-editor-workbench-0.52.3.tgz",
+      "integrity": "sha512-IZqM3DVCnV64F+LqHliO9jlxEYOCr30jQojKKpptMUISG9ULXVZSKztShGmMBo+sRNoUNqzPOup/Dn9iE4Hv1Q=="
+    },
+    "previewReloadStyles": {
+      "revision": "c493768e51e4824c5a07094e49b1d307375fdb2d",
+      "sha256": "b577908b996319396249132c5309f5b8639fc70da3212646f47fb920b85c80ec"
+    },
+    "familyNotices": {
+      "index": "notices/family.json",
+      "packages": [
+        "@kubohiroya/sb3-toolchain@0.32.0",
+        "@kubohiroya/turbowarp-app-shell@0.6.1",
+        "@kubohiroya/turbowarp-document-data@0.8.2",
+        "@kubohiroya/turbowarp-document-editor@0.2.3",
+        "@kubohiroya/turbowarp-document-source@0.4.1",
+        "@kubohiroya/turbowarp-extension-data-editor@0.11.5",
+        "@kubohiroya/turbowarp-extension-loader@0.18.1",
+        "@kubohiroya/turbowarp-extension-manifest@0.9.1",
+        "@kubohiroya/turbowarp-extension-security-dialog@0.15.1",
+        "@kubohiroya/turbowarp-named-data@0.9.0",
+        "@kubohiroya/turbowarp-named-functions@0.6.2",
+        "@kubohiroya/turbowarp-plus-editor-auth@0.5.2",
+        "@kubohiroya/turbowarp-plus-editor-code-views@0.30.0",
+        "@kubohiroya/turbowarp-plus-editor-fonts@0.1.1",
+        "@kubohiroya/turbowarp-plus-editor-git@0.35.4",
+        "@kubohiroya/turbowarp-plus-editor-guide@0.2.0",
+        "@kubohiroya/turbowarp-plus-editor-host@0.1.1",
+        "@kubohiroya/turbowarp-plus-editor-pair-programming@0.1.1",
+        "@kubohiroya/turbowarp-plus-editor-project-folder@0.22.3",
+        "@kubohiroya/turbowarp-plus-editor-project-model@0.2.1",
+        "@kubohiroya/turbowarp-plus-editor-sprite-panes@0.12.1",
+        "@kubohiroya/turbowarp-plus-editor-test@0.6.2",
+        "@kubohiroya/turbowarp-plus-editor-windows@0.2.3",
+        "@kubohiroya/turbowarp-plus-editor-workbench@0.52.3",
+        "@kubohiroya/turbowarp-plus-project-folder-starter@0.4.3",
+        "@kubohiroya/turbowarp-sb3-save-format@0.7.1",
+        "@kubohiroya/turbowarp-sb3-save-format@0.8.1",
+        "@kubohiroya/turbowarp-script-transfer@0.1.5",
+        "@kubohiroya/turbowarp-structured-data@0.12.2",
+        "@kubohiroya/turbowarp-title-menu@0.10.3",
+        "@kubohiroya/turbowarp-yaml-json@0.12.2",
+        "scratch-vm@2.1.46"
+      ],
+      "undeclared": []
+    }
+  },
+  "helperHashes": {
+    "source-sandbox": "e33702a9f4fa7f7db6fb66a6ba6eece0403e5c86311ce1324495f5e4c6f51167",
+    "source-cache-lock": "c7de57736ef0caa98c50e4465537415e3b7565994fc5c848d8bb370049a105bd"
+  },
+  "compilerDownload": {
+    "bytes": 10156386,
+    "sha256": "130ac7108b4823dd2ec05b73ff1a9cdbaef9939bea27878f41f835b0016dbdfd",
+    "url": "https://github.com/kubohiroya/turbowarp-plus-desktop/releases/download/toolchains-v1/compiler-linux-x64-130ac7108b4823dd2ec05b73ff1a9cdbaef9939bea27878f41f835b0016dbdfd.twcompiler.gz"
+  },
+  "nativeTests": {
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0
+  },
+  "outputSHA256": {
+    "example-extension.js": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6",
+    "extension-manifest.json": "0e1dae3ad294b491feeb1f3ca7b8b9fa60e1eb794547e1040b3f39d8ce905b0d",
+    "example-extension.js.map": "ebbe4075a87d6e0c88c62d98b35599373162e988c2b97c85d78a33d6c721b326",
+    "extension-development.json": "057c89feee50d19f7dc8ec716e7e43b9daf586006505ce5b85a8849aa04915e7"
+  },
+  "clearedAndRebuilt": true,
+  "applicationCode": "extracted app.asar",
+  "compilerBundled": false,
+  "extraNodeDownloadBytes": 0,
+  "limits": [
+    "Fixed archive broker fixture; live CDN acquisition remains pending",
+    "Unsigned development artifact; stable signed release acceptance remains pending",
+    "Headless native/broker acceptance plus embedded renderer identity; no GUI interaction"
+  ]
+}

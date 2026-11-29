@@ -50,7 +50,7 @@ macOS/LinuxのRSS制限は観測後の終了であり、allocation時点の厳�
 | --- | --- | --- |
 | macOS arm64 | 実Electronのheadless native 5件、同梱runtimeの8件、新製品renderer/IPC/Loaderの保存再読込みが成功 | 配信asset/署名済み配布物の確認 |
 | macOS x64 | Rosettaの5件/既存8件に加え、物理Intel `macos-15-intel` の5件成功・skip 0 | 配信asset/署名済み配布物の確認 |
-| Linux x64 | helperクロスコンパイル成功 | native AppImage runtimeの隔離・compile・容量測定 |
+| Linux x64 | 最終AppImage展開後のASAR/同梱Electronで5件成功・skip 0、4成果物hash一致 | 署名済み安定版・live配信 |
 | Windows x64 | helperクロスコンパイル成功 | native NSIS runtimeのLPAC起動・隔離・compile・容量測定 |
 
 macOSの5件は、kernel lockの競合/親死亡復旧、main死亡時のworker停止、範囲外read/write/chmod・signal・process・network・環境漏洩の拒否、timeout/取消/出力/RSS制限、必要時取得からlocal/GitHub snapshotのcompile・共有・削除後再取得を含む。取得経路は固定archiveを返すテストbrokerであり、公開CDNからのlive取得成功を意味しない。Template commitは `13ff059a303963e583ca1d7a7f06ca158d05ae71`。arm64/x64の全4成果物hashは一致し、既存の公開Toolchain/製品検証の値とも一致した。
@@ -87,3 +87,15 @@ OS境界だけの再検証は、既存配布物workflowの `verification=native`
 切り戻しは `TW_PLUS_DESKTOP_EXTENSION_SOURCE_BUILD=0` を明示して再起動し、必要時取得とsource jobを止める。GitHubだけ止める場合は `TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD=0`。source・作品・正常成果物・receiptを保持する。cache削除は上記の限定操作で行い、公開assetやtagを削除して切り戻さない。
 
 根拠: [Landlock仕様](https://www.kernel.org/doc/html/latest/userspace-api/landlock.html)、[MicrosoftのLPAC作成仕様](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer)、[GitHubのIntel runner仕様](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)。
+
+Linuxの[限定CI 46226626855](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46226626855)では、公式Electron 43.8.4のRunAsNodeとnative helperで拒否canary、親死亡、取消/制限、必要時取得、local/GitHub snapshot compile、cache削除・再取得の5件が成功した。全4成果物hashは物理Intel/arm64/Rosettaと一致。初回archiveは10,156,386 bytes、payloadは25,445,179 bytes、lock込みcacheは25,488,621 bytes、一時領域は論理file bytesで35,645,007。再build/別拡張の追加取得と専用Node取得は0。短いworkerのRSSはsamplingで見逃すため観測値を真のpeakとして扱わない。修正前に失敗したAppImage全体jobの成功を代用するものではなく、最終製品受け入れは残条件とする。
+
+### 最終配布物からの検証候補（2026-11-29）
+
+AppImageは固定のextract操作、NSISはlock済みbuilderの7zipで展開し、installer自体は起動しない。展開後のRunAsNode fuse、全top-level main JS、renderer build-info、compiler未同梱、同時生成descriptorとhelper hashを照合する。その配布物のElectronをテストhostにも使い、app.asar内のbroker/cache実装でnative受け入れ、必要時取得、local/GitHub compile、全4成果物hash、cache削除後の再取得を確認する。取得先は引き続き固定archive fixtureで、CDN live取得とは区別する。署名済み安定版の検証を済ませた意味ではない。
+
+ローカルではmacOS arm64の公式ElectronとASAR fixtureでnative 5件・fail/skip 0、および梱包後helper改変の拒否が成功した。これはLinux AppImage/Windows NSIS実物の成功ではない。回帰harnessからのNODE_TEST_CONTEXT継承によるnested testのskipを除去し、外側sandboxがloopback対照サーバーを拒否した試行は成功結果に含めない。実OSの配布物検証は `verification=package` と `package_platform=linux/windows` で一方ずつ実行し、従来のmacOS検証を繰り返さない。Windowsの依存install停止の切り分け用にforeground scriptログと12分のstep上限も設ける。失敗時も残るnative証跡をuploadする。
+
+切り戻しは検証script/CI設定のcommitをrevertする。source・作品・正常成果物に変更はなく、機能全体の停止は既存の明示0を用いる。配布物CIの完了前は最終配布物を検証済みにしない。
+
+Linuxの[最終AppImage CI 46229919188](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46229919188)はhead cb291a301126be13d2e524e0533035509e04894bで成功。生成済みAppImageを展開し、ASAR内のmain実装・renderer build-info・descriptor/helper hashと、実同梱Electronのnative 5件（fail/skip 0）を確認した。全4成果物hash、compiler未同梱、cache削除後の再取得も成功。AppImageは196,633,100 bytes、SHA256は79e438591645cdf1efd49b45f8bd489c4b02e876f6b6889a562185b60424ad62。[証跡](evidence/final-product-linux.json)と[開発用artifact](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46229919188/artifacts/15297414339)を保持する。署名済み安定版・CDN live取得・GUI操作の成功を意味しない。以降のこの結果追記はdocsのみで実行済みcodeを変更しない。

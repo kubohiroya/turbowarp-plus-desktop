@@ -1,0 +1,114 @@
+{
+  "formatVersion": 1,
+  "platform": "linux",
+  "arch": "x64",
+  "status": "native source boundary and final extracted AppImage acceptance passed; signed/live distribution pending",
+  "compiler": "official Zig 0.17.1 / x86_64-linux-gnu",
+  "sourceSHA256": "ad234fbe776992e6bb3db8e14d46e231c7901ecdf7c07d7650cb62a5808f5889",
+  "crossBinarySHA256": "d9891f591b43bab0ab01d0c6a8427d68cde59ca68f91f340ec6ea83fdd9a42df",
+  "nativePassed": true,
+  "deploymentTarget": "Ubuntu 24.04 x64 native package CI",
+  "parentDeath": "PR_SET_PDEATHSIG / SIGKILL",
+  "minimumLandlockABI": 3,
+  "unrestrictedFallback": false,
+  "initialNativeRun": {
+    "runId": 46224642466,
+    "jobId": 141226832529,
+    "cacheLeasePassed": true,
+    "workerStartupPassed": false,
+    "diagnosisPending": false,
+    "failureCause": "libuv nonblocking stdio setup was denied; permit FIONBIO only for inherited descriptors 0..2"
+  },
+  "nativeRun": {
+    "runId": 46226626855,
+    "jobId": 141233038826,
+    "headSHA": "2d15d854a604abad44bcacb57c894e2b262a778a",
+    "runner": "ubuntu-24.04",
+    "electronVersion": "43.8.4",
+    "tests": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "scope": "official Electron RunAsNode plus native helper; not the final AppImage",
+    "boundary": {
+      "platform": "linux",
+      "arch": "x64",
+      "operations": {
+        "read": "EACCES",
+        "write": "EACCES",
+        "chmod": "EPERM",
+        "signal": "EPERM",
+        "spawn": "EPERM",
+        "env": [
+          "ELECTRON_RUN_AS_NODE",
+          "RAYON_NUM_THREADS",
+          "UV_THREADPOOL_SIZE"
+        ],
+        "network": "EPERM"
+      },
+      "outputLimit": true,
+      "timeout": true,
+      "cancellation": true,
+      "memoryLimit": true
+    },
+    "first": {
+      "outputBytes": 4660,
+      "sampledPeakResidentBytes": 1646592,
+      "elapsedMs": 89,
+      "cacheBytes": 25488621,
+      "temporaryDiskBytes": 35645007,
+      "inputBytes": 71940,
+      "payloadBytes": 25445179,
+      "additionalRuntimeDownloadBytes": 0,
+      "toolDownloadBytes": 10156386
+    },
+    "repeat": {
+      "outputBytes": 4660,
+      "sampledPeakResidentBytes": 1044480,
+      "elapsedMs": 79,
+      "cacheBytes": 25488621,
+      "temporaryDiskBytes": 0,
+      "inputBytes": 71940,
+      "payloadBytes": 25445179,
+      "additionalRuntimeDownloadBytes": 0,
+      "toolDownloadBytes": 0
+    },
+    "anotherExtension": {
+      "outputBytes": 4608,
+      "sampledPeakResidentBytes": 917504,
+      "elapsedMs": 82,
+      "cacheBytes": 25488621,
+      "temporaryDiskBytes": 0,
+      "inputBytes": 71889,
+      "payloadBytes": 25445179,
+      "additionalRuntimeDownloadBytes": 0,
+      "toolDownloadBytes": 0
+    },
+    "outputSHA256": {
+      "example-extension.js": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6",
+      "extension-manifest.json": "0e1dae3ad294b491feeb1f3ca7b8b9fa60e1eb794547e1040b3f39d8ce905b0d",
+      "example-extension.js.map": "ebbe4075a87d6e0c88c62d98b35599373162e988c2b97c85d78a33d6c721b326",
+      "extension-development.json": "057c89feee50d19f7dc8ec716e7e43b9daf586006505ce5b85a8849aa04915e7"
+    },
+    "allFourOutputsMatchMacOS": true,
+    "clearedAndRebuilt": true,
+    "archive": {
+      "bytes": 10156386,
+      "sha256": "130ac7108b4823dd2ec05b73ff1a9cdbaef9939bea27878f41f835b0016dbdfd",
+      "url": "https://github.com/kubohiroya/turbowarp-plus-desktop/releases/download/toolchains-v1/compiler-linux-x64-130ac7108b4823dd2ec05b73ff1a9cdbaef9939bea27878f41f835b0016dbdfd.twcompiler.gz"
+    },
+    "cacheLockSourceChangedAfterRun": "Windows CRT stdout binary mode only; POSIX branch unchanged",
+    "rssCaveat": "sampled lower bound, not true peak or an allocation-time limit"
+  },
+  "finalProductEvidence": "final-product-linux.json",
+  "finalProductRun": {
+    "runId": 46229919188,
+    "jobId": 141243206030,
+    "headSHA": "cb291a301126be13d2e524e0533035509e04894b",
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "artifactId": 15297414339
+  }
+}

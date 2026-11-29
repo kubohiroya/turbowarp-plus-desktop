@@ -59,7 +59,7 @@ const builtFiles = await build({
     afterPack: async ({appOutDir, packager}) => {
       const resources = packager.getResourcesDir(appOutDir);
       const archive = path.join(resources, 'app.asar');
-      if (target === 'dmg') {
+      if (!crossBuild && target !== 'nsis') {
         const executable = target === 'dmg' ? path.join(resources, '..', 'MacOS', packager.appInfo.productFilename) :
           path.join(appOutDir, target === 'nsis' ? packager.appInfo.productFilename + '.exe' : 'turbowarp-plus-desktop');
         const fuses = await getCurrentFuseWire(executable);
@@ -70,8 +70,9 @@ const builtFiles = await build({
           'standard-extension-tool-cache.js', 'standard-extension-cache-lock.js']) {
           assert.deepEqual(asar.extractFile(archive, 'src-main/' + file), await fs.readFile(path.join(desktop, 'src-main', file)));
         }
-        execFileSync(process.execPath, ['scripts/verify-native-source-host.mjs'], {cwd: desktop, stdio: 'inherit', timeout: 180_000,
-          env: {...process.env, TW_PLUS_SOURCE_BUILD_ELECTRON: executable, TW_PLUS_SOURCE_BUILD_RESOURCES: resources}});
+        if (target === 'dmg') execFileSync(process.execPath, ['scripts/verify-native-source-host.mjs'],
+          {cwd: desktop, stdio: 'inherit', timeout: 180_000,
+            env: {...process.env, TW_PLUS_SOURCE_BUILD_ELECTRON: executable, TW_PLUS_SOURCE_BUILD_RESOURCES: resources}});
       }
       if (target === 'dmg') {
         const compiler = path.join(desktop, 'dist-standard-extension-compiler', arch);
@@ -123,6 +124,10 @@ const builtFiles = await build({
 const artifacts = builtFiles.filter(filename => path.extname(filename) === extension);
 assert.equal(artifacts.length, 1, `Expected one ${extension} artifact from electron-builder`);
 const [artifact] = artifacts;
+if (!crossBuild && target !== 'dmg') {
+  execFileSync(process.execPath, ['scripts/verify-development-artifact.mjs', artifact],
+    {cwd: desktop, stdio: 'inherit', timeout: 420_000});
+}
 const name = `TurboWarp-Plus-Desktop-development-${buildInfo.desktopVersion}-${platform.nodeName}-${arch}${extension}`;
 const hash = createHash('sha256');
 for await (const chunk of createReadStream(artifact)) hash.update(chunk);

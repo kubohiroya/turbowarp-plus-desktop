@@ -230,7 +230,7 @@ function validateDiagnostics (value) {
 
 function createStandardExtensionBuilder ({isPackaged, executable = process.execPath, cacheDirectory, fetchTools,
   resources = process.resourcesPath, platform = process.platform, mas = process.mas}) {
-  if (platform !== process.platform || !['darwin'].includes(platform) || mas ||
+  if (platform !== process.platform || !['darwin', 'linux'].includes(platform) || mas ||
       (platform === 'darwin' && !existsSync('/usr/bin/sandbox-exec')) ||
       (isPackaged && typeof resources !== 'string')) return null;
   const tools = isPackaged ? path.join(resources, 'standard-extension-tools', process.arch) :

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import path from 'node:path';
@@ -23,6 +23,18 @@ await writeFile(fixture, JSON.stringify({source: {kind: 'github', repository: 'k
   files: files.map(name => [name, git('show', commit + ':' + name).toString('base64')])}) + '\n');
 const descriptor = JSON.parse(await readFile(path.join(root, 'dist-standard-extension-tools', process.arch, 'descriptor.json'), 'utf8'));
 assert.equal(descriptor.lock.platform, process.platform); assert.equal(descriptor.lock.arch, process.arch);
-execFileSync(process.execPath, ['--test', 'test/native-source-sandbox.test.js'], {cwd: root, stdio: 'inherit', timeout: 180_000,
-  env: {...process.env, TW_PLUS_SOURCE_BUILD_ELECTRON: executable, TW_PLUS_SOURCE_BUILD_REQUIRED: '1',
-    TW_PLUS_SOURCE_BUILD_TEMPLATE: fixture, TW_PLUS_SOURCE_BUILD_EVIDENCE: path.join(output, 'native')}});
+const environment = {...process.env, ELECTRON_RUN_AS_NODE: '1', TW_PLUS_SOURCE_BUILD_ELECTRON: executable,
+  TW_PLUS_SOURCE_BUILD_REQUIRED: '1', TW_PLUS_SOURCE_BUILD_TEMPLATE: fixture,
+  TW_PLUS_SOURCE_BUILD_EVIDENCE: path.join(output, 'native')};
+delete environment.NODE_TEST_CONTEXT;
+const acceptance = spawnSync(executable, ['--test', '--test-reporter=tap', 'test/native-source-sandbox.test.js'],
+  {cwd: root, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 2 * 1024 * 1024, timeout: 180_000,
+    env: environment});
+const transcript = acceptance.stdout?.toString() || '';
+process.stdout.write(transcript);
+assert.ifError(acceptance.error);
+const count = name => Number([...transcript.matchAll(new RegExp('^# ' + name + ' (\\d+)$', 'gmu'))].at(-1)?.[1]);
+const summary = {passed: count('pass'), failed: count('fail'), skipped: count('skipped')};
+await writeFile(path.join(output, 'native-summary.json'), JSON.stringify(summary, null, 2) + '\n');
+assert.equal(acceptance.status, 0, 'Native source acceptance failed');
+assert.ok(summary.passed >= 5); assert.equal(summary.failed, 0); assert.equal(summary.skipped, 0);

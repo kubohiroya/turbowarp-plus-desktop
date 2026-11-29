@@ -245,7 +245,16 @@
           "mimeType": "application/x.scratch.sb"
         }
       ],
-      "syncDesktopName": true
+      "syncDesktopName": true,
+      "extraResources": [
+        {
+          "from": "dist-standard-extension-tools",
+          "to": "standard-extension-tools",
+          "filter": [
+            "${arch}/**/*"
+          ]
+        }
+      ]
     },
     "snap": {
       "summary": "Scratch mod with a compiler, dark mode, a bunch of addons, and more.",
