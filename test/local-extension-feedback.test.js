@@ -106,6 +106,70 @@ test('renderer preserves the last applied measurements through failure and updat
   connection.dispose();
 });
 
+test('the renderer reports the applied digest with runtime diagnostics and drops late locations from earlier builds', async () => {
+  const listeners = {};
+  const updates = [];
+  const requests = [];
+  const first = {session: 'lease', id: 'fixture', sha256: 'a'.repeat(64), sourceMapSHA256: 'b'.repeat(64),
+    bytes: Buffer.from('// first'), directory: '/chosen', mode: 'artifact'};
+  const second = {...first, sha256: 'c'.repeat(64), sourceMapSHA256: 'd'.repeat(64), bytes: Buffer.from('// second')};
+  const authoring = {
+    inspect: async () => ({extensions: []}),
+    onProjectReplacement: () => () => {},
+    onDispose: () => () => {},
+    applyDevelopmentBuild: async () => {}
+  };
+  let observeError;
+  const vm = {extensionManager: {getExtensionServicePort: () => ({observeSandboxErrors(listener) {
+    observeError = listener;
+    return () => {};
+  }})}};
+  const host = {
+    start: async () => first,
+    stop: async () => {},
+    retainDiagnostics: async () => true,
+    resolveDiagnostic: (...args) => new Promise(resolve => { requests.push({args, resolve}); }),
+    ...Object.fromEntries(['Build', 'Artifacts', 'Stopped'].map(name => ['on' + name, callback => {
+      listeners[name] = callback;
+      return () => {};
+    }]))
+  };
+  const {connectLocalExtensionDevelopment} = load('local-extension-development.js', {
+    './local-extension-authoring.js': {getExtensionAuthoringHost: () => authoring},
+    './source-build-feedback.mjs': await feedback()
+  });
+  const connection = connectLocalExtensionDevelopment(vm, host, code => assert.fail(code), sessions => updates.push(sessions));
+  await connection.start('artifact');
+  await flush();
+  const current = () => updates.at(-1)[0];
+  const location = {file: 'src/extension.ts', line: 37, column: 43};
+  const runtimeError = (build, line) => observeError({id: build.id, code: build.bytes.toString(), line, column: 42});
+
+  runtimeError(first, 84);
+  assert.deepEqual(requests[0].args, [first.session, first.sha256, first.sourceMapSHA256, 84, 42]);
+  requests[0].resolve(location);
+  await flush();
+  assert.deepEqual(current().diagnostic, {...location, sha256: first.sha256});
+
+  runtimeError(first, 85);
+  listeners.Build(second);
+  await flush();
+  assert.equal(current().appliedDigest, second.sha256);
+  assert.equal(current().diagnostic, null);
+  const updateCount = updates.length;
+  requests[1].resolve(location);
+  await flush();
+  assert.equal(updates.length, updateCount);
+  assert.equal(current().diagnostic, null);
+
+  runtimeError(second, 84);
+  assert.deepEqual(requests[2].args, [second.session, second.sha256, second.sourceMapSHA256, 84, 42]);
+  requests[2].resolve(location);
+  await flush();
+  assert.deepEqual(current().diagnostic, {...location, sha256: second.sha256});
+  connection.dispose();
+});
+
 test('development dialog renders shared capacity and safe compile coordinates separately from runtime errors', async () => {
   const React = require('react');
   const {renderToStaticMarkup} = require('react-dom/server');
