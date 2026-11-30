@@ -82,6 +82,14 @@ runtimeはcompilerと同じ固定archive・kernel lock・atomic cache generation
 - ToDo: Windows新build → 製品native/ASAR全否定成功 → 別段階の最終NSIS抽出検証。署名/live配信はさらに後続。
 - Done: 上記ローカル37件・共通macOS native/ASAR、workflowのbuild条件一致/package除外確認、native policy probeのWindows x64クロスコンパイル。
 
+## 新runtimeの実測とASAR修正
+
+[最初の製品CI 46370054889](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46370054889)はhead `3d17b9f666b3c6bc887f206a2780315428cec292` で新buildに成功した。runtimeは61,900,800 bytes（59.03 MiB）、単体64 MiBの上限まで5,208,064 bytesの余裕。SHA-256は `9dde6bd8b7c88f6d90f9646d30ad52ffaa1a9722375ad5196937d1b51a257f6b`。圧縮31,997,628 bytes（runtime21,751,463 + compiler10,246,165）、payload89,543,593 bytesで、各上限以内。試作7件・unit/UI37件・製品native7件はすべてfail/skip0。製品nativeは実Node照合、private/永続Environment拒否5、全4成果物hash、runtime改変後の検証済み再取得とcache削除後再buildを確認した。
+
+ただし実ASAR検証はnested entryのbuild-info.json読出しで停止した。ASAR APIへ渡すentryをWindowsのnative separatorへ正規化しておらず、fixtureの1階層のmain/configは照合できたがrenderer metadataには到達できなかった。検査を省略せず、`path.join` でnative pathを渡す修正を行う。macOSの同じASAR内native5件・helper改変拒否の回帰は成功。WindowsのASAR7件は未完了で、全体の受け入れ/NSIS gateは未成立、最終NSISは未開始。
+
+再検証は上記runのartifact15355902463を固定し、同じsource/patch/build条件、実容量、元imageと変換後imageのhashを要求して再利用する。70.31 MiBの旧artifactや異なるruntimeは引き続き拒否する。能力/ACL/予算/容量上限/否定条件は変更しない。
+
 ## 運用ログ（2026-11-30 JST）
 
 - start: registryReadなしの固定Node方式を試作。
@@ -94,6 +102,8 @@ runtimeはcompilerと同じ固定archive・kernel lock・atomic cache generation
 - note: 初回の共有macOS nativeでは親死亡1件が不成立。診断付き単独5回と最終native5件は成功したが初回原因は未確定。失敗証跡を保持し、Windows結果と区別する。
 
 - start: 容量削減と製品接続候補をローカル実装。対象37件・macOS native5件・ASAR内native5件が成功。Windowsの新build/製品検証は公開承認後のCI対象で、NSISは未開始。
+
+- blocked: 新runtimeは容量・native7件成功。最初の製品CIはASARのnested path読出しで停止したためnative separatorを修正し、固定runtimeで再検証する。NSIS gateは未成立。
 
 ## rollback
 

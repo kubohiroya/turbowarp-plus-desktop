@@ -71,7 +71,7 @@ const builtFiles = await build({
           'The product must not bundle the downloadable compiler');
         for (const file of ['standard-extension-source-build.js', 'standard-extension-payload.js',
           'standard-extension-tool-cache.js', 'standard-extension-cache-lock.js']) {
-          assert.deepEqual(asar.extractFile(archive, 'src-main/' + file), await fs.readFile(path.join(desktop, 'src-main', file)));
+          assert.deepEqual(asar.extractFile(archive, path.join('src-main', file)), await fs.readFile(path.join(desktop, 'src-main', file)));
         }
         if (target === 'dmg') execFileSync(process.execPath, ['scripts/verify-native-source-host.mjs'],
           {cwd: desktop, stdio: 'inherit', timeout: 180_000,
@@ -116,11 +116,11 @@ const builtFiles = await build({
         assert.ok(!asar.listPackage(archive).some(filename => filename.endsWith('.node')),
           'Cross-packaging requires JavaScript-only runtime dependencies');
       }
-      const embedded = asar.extractFile(archive, `${rendererPath}/build-info.json`);
+      const embedded = asar.extractFile(archive, path.join(rendererPath, 'build-info.json'));
       assert.deepEqual(JSON.parse(embedded.toString('utf8')), buildInfo, 'Packaged renderer metadata differs');
-      asar.statFile(archive, `${rendererPath}/gui.html`);
-      asar.statFile(archive, `${rendererPath}/addons.html`);
-      asar.statFile(archive, `${rendererPath}/notices/family.json`);
+      asar.statFile(archive, path.join(rendererPath, 'gui.html'));
+      asar.statFile(archive, path.join(rendererPath, 'addons.html'));
+      asar.statFile(archive, path.join(rendererPath, 'notices/family.json'));
     }
   }
 });

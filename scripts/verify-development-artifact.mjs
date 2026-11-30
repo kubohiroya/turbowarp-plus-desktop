@@ -25,12 +25,12 @@ export async function verifyExtractedProduct ({executable, resources, expectedBu
     'The extracted product must not contain the downloadable compiler');
   const files = await fs.readdir(path.join(root, 'src-main'), {withFileTypes: true});
   for (const file of files.filter(file => file.isFile() && /\.(?:js|mjs)$/u.test(file.name))) {
-    assert.deepEqual(asar.extractFile(archive, 'src-main/' + file.name), await fs.readFile(path.join(root, 'src-main', file.name)),
+    assert.deepEqual(asar.extractFile(archive, path.join('src-main', file.name)), await fs.readFile(path.join(root, 'src-main', file.name)),
       'The extracted product differs from the source under test: ' + file.name);
   }
-  assert.deepEqual(asar.extractFile(archive, 'config/feature-flags.js'), await fs.readFile(path.join(root, 'config/feature-flags.js')),
+  assert.deepEqual(asar.extractFile(archive, path.join('config', 'feature-flags.js')), await fs.readFile(path.join(root, 'config/feature-flags.js')),
     'The product must retain the reviewed startup flags');
-  const buildInfo = JSON.parse(asar.extractFile(archive, 'dist-renderer-webpack/editor/plus-gui/build-info.json'));
+  const buildInfo = JSON.parse(asar.extractFile(archive, path.join('dist-renderer-webpack', 'editor', 'plus-gui', 'build-info.json')));
   assert.deepEqual(buildInfo, expectedBuildInfo, 'The extracted renderer belongs to another build');
   const tools = path.join(resources, 'standard-extension-tools', process.arch);
   const descriptor = JSON.parse(await fs.readFile(path.join(tools, 'descriptor.json'), 'utf8'));

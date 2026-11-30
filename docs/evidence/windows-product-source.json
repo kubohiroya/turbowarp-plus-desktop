@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "status": "local product integration candidate; Windows build, size and native acceptance pending",
+  "status": "Windows runtime size and product native passed; ASAR path fix awaiting CI",
   "dateJST": "2026-11-30",
   "branch": "feat/extensions/windows-source-sandbox",
   "base": "feat/extensions/linux-source-sandbox",
@@ -24,7 +24,7 @@
       "--without-node-snapshot"
     ]
   },
-  "runtimeBytes": null,
+  "runtimeBytes": 61900800,
   "limitsUnchanged": {
     "perFileBytes": 67108864,
     "downloadBytes": 67108864,
@@ -64,14 +64,32 @@
     "windowsPolicyProbeCrossCompiled": true,
     "workflowBuildFlagsAndPackageExclusionMatch": true
   },
-  "windowsProductNative": null,
-  "windowsProductASAR": null,
+  "windowsProductNative": {
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0
+  },
+  "windowsProductASAR": {
+    "status": "failed before native ASAR tests",
+    "reason": "ASAR API requires native path separators for nested archive entries"
+  },
   "nsisEligible": false,
   "nsisStarted": false,
-  "published": false,
+  "published": true,
   "notes": [
-    "New size must be measured in a fresh Windows build; old oversized artifact rejected",
+    "Reduced runtime is within unchanged limits; retry pins the same source/patch/build and executable bytes",
     "Prototype evidence is historical, not product acceptance",
     "Full renderer/Loader GUI, signed artifacts, profile capacity and live CDN remain follow-up"
-  ]
+  ],
+  "runtimeSHA256": "9dde6bd8b7c88f6d90f9646d30ad52ffaa1a9722375ad5196937d1b51a257f6b",
+  "firstProductCI": {
+    "runId": 46370054889,
+    "headSHA": "3d17b9f666b3c6bc887f206a2780315428cec292",
+    "conclusion": "failure",
+    "artifactId": 15355902463
+  },
+  "downloadBytes": 31997628,
+  "additionalRuntimeDownloadBytes": 21751463,
+  "compilerDownloadBytes": 10246165,
+  "payloadBytes": 89543593
 }
