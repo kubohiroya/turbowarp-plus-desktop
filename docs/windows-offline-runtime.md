@@ -14,7 +14,7 @@ GitHub上で署名確認済みのtag v24.22.1が指すcommit `ce7aaf1cee78b8cf0c
 2. `src/node.cc`: standalone Nodeの初期化に既存の `kNoStdioInitialization` を指定し、brokerから継承した標準handleを使う。
 3. OpenSSLの `rand_win.c`: Node 24と同じWindows 10の最低条件をheader読込み前に明示し、既存のBCryptGenRandom entropy経路を選ぶ。OpenSSL DRBGとNodeのCSPRNG/seedのfatal checkは保持する。
 
-全変更対象のSHA-256を先に照合し、異なるソースと二重patchは書換え前に拒否する。CLIはcheckout全体のcleanとHEADも確認する。標準buildに `nonpm nocorepack without-intl no-cctest no-NODE-OPTIONS openssl-no-asm` と `--without-inspector` を指定し、LICENSEをartifactに含める。
+small ICUでUnicode正規表現を維持し、Nodeの既存Unicode入力契約を変えない。build引数とconfigure flagsも固定証拠へ含める。全変更対象のSHA-256を先に照合し、異なるソースと二重patchは書換え前に拒否する。CLIはcheckout全体のcleanとHEADも確認する。標準buildに `nonpm nocorepack small-icu no-cctest no-NODE-OPTIONS openssl-no-asm` と `--without-inspector` を指定し、LICENSEをartifactに含める。
 
 初回実OSではNode buildに成功したが、console imageの起動が `0xC0000142` で終了した。CRTなしprobeと同じくOSのconsole初期化を避けるため、署名されていない試作exeの[PE Subsystem](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)だけをCONSOLE(3)からWINDOWS(2)にする。entry pointと全code/dataを維持し、実Nodeでは変更offsetが212の1byteだけであることも照合した。Nodeがwindow UIを作る方式ではない。未知の形式・署名済みexe・二重変換を拒否する。
 
@@ -68,6 +68,8 @@ runtimeは必要時取得とし、installerへ同梱する予定はない。Node
 - blocked: [初回試作CI 46321577423](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46321577423)はNode build成功、起動probeが `0xC0000142` で不成立。否定テストには未到達で、NSIS未開始。
 - start: 固定artifact再利用とconsole-free imageを用意。能力/ACL/Jobと否定テストの条件を変えずに再検証する。
 - blocked: [再検証CI 46324831151](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46324831151)はconsole初期化を越えたが、Nodeの `ncrypto::CSPRNG(nullptr, 0)` のassertで終了（134）。暗号乱数のseed確認は無効化しない。native fixtureからWindowsのsystem RNG APIを隔離内外で比較し、値を返さず成功/失敗と能力0を診断する。
+
+- blocked: [BCrypt修正CI 46354730876](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46354730876)は能力0でstartup/拒否/親死亡/予算/暗号乱数が成功し、7件中6成功・1失敗・skip0。実compileだけがwithout-intlによるUnicode property regex未対応で失敗。small-icuへ変更し、新buildを要求する。Node本体は65,543,680 bytesだったが、small-icu版の実容量は別途測定する。
 
 ## rollback
 

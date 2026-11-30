@@ -74,13 +74,13 @@ jobs:
           persist-credentials: false
       - name: Patch only the reviewed offline Node sources
         run: node scripts/patch-windows-offline-runtime.mjs dist/offline-node-source
-      - name: Build the fixed runtime without npm, inspector or Intl
+      - name: Build the fixed runtime with small ICU and without npm or inspector
         if: ${{ !inputs.windows_runtime_reuse }}
         shell: cmd
         working-directory: dist/offline-node-source
         env:
           config_flags: --without-inspector
-        run: vcbuild.bat x64 vs2022 nonpm nocorepack without-intl no-cctest no-NODE-OPTIONS openssl-no-asm
+        run: vcbuild.bat x64 vs2022 nonpm nocorepack small-icu no-cctest no-NODE-OPTIONS openssl-no-asm
       - uses: actions/download-artifact@v4
         if: inputs.windows_runtime_reuse
         with:

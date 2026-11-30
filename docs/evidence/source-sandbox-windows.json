@@ -179,7 +179,7 @@
     "failure": "WSAStartup 10107 without the rejected capability"
   },
   "offlineRuntimePrototype": {
-    "status": "Zero-capability native system RNG probes passed; new source build with existing OpenSSL BCrypt path pending",
+    "status": "LPAC0 startup, boundaries and entropy passed; compiler failed without Unicode support; small-icu build pending",
     "recipeFile": "build/windows-offline-runtime.json",
     "design": "docs/windows-offline-runtime.md",
     "nodeVersion": "24.22.1",
@@ -285,6 +285,37 @@
       "nodeAndOpenSSLCsprngChecksPreserved": true,
       "newBuildRequired": true,
       "oldBinaryReuseAllowed": false
+    },
+    "bcryptBuildRun": {
+      "runId": 46354730876,
+      "jobId": 141636072999,
+      "headSHA": "a48e4a55c16303dfb1f8a005344cac1ce1ea280f",
+      "passed": 6,
+      "failed": 1,
+      "skipped": 0,
+      "startupPassed": true,
+      "boundariesPassed": true,
+      "runtimeEntropyPassed": true,
+      "registry": {
+        "appContainer": 1,
+        "lpac": 1,
+        "capabilityCount": 0,
+        "onlyRegistryRead": 0,
+        "privateRead": 5,
+        "privateWrite": 5,
+        "persistentEnvironmentRead": 5
+      },
+      "compilerFailure": "Unicode property regex unavailable in without-intl build",
+      "runtimeBytes": 65543680,
+      "runtimeSHA256": "226731f78fa10fb134040d9e80fe3768d2fdc18df297435312ebc5d572674eb8",
+      "productCacheIntegrationVerified": false,
+      "nsisStarted": false
+    },
+    "unicodeCorrection": {
+      "intl": "small-icu",
+      "preserveUnicodeInputContract": true,
+      "newBuildRequired": true,
+      "buildConfigurationBoundInEvidence": true
     }
   }
 }

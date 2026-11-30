@@ -49,6 +49,7 @@ export function planOfflineRuntimePatch (originals) {
     '#if defined(_WIN32_WINNT) && _WIN32_WINNT < 0x0A00\n#undef _WIN32_WINNT\n#endif\n' +
     '#ifndef _WIN32_WINNT\n#define _WIN32_WINNT 0x0A00\n#endif\n\n' + include));
   return {patched, evidence: {recipe: recipe.recipe, nodeVersion: recipe.nodeVersion, sourceCommit: recipe.sourceCommit,
+    buildConfiguration: recipe.buildConfiguration,
     sourceFiles: recipe.sourceFiles, patchedFiles: Object.fromEntries(Object.entries(patched).map(([file, bytes]) => [file, sha256(bytes)])),
     capabilities: [], hostRegistryAclMutation: false, unrestrictedFallback: false}};
 }
