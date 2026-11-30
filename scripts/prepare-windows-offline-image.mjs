@@ -59,6 +59,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     await mkdir(path.dirname(filename), {recursive: true});
   } else original = await readFile(filename);
   const {binary, evidence} = prepareOfflineImage(original);
+  assert.ok(binary.length <= 64 * 1024 * 1024, 'Runtime exceeds the unchanged 64 MiB per-file bound');
   await writeFile(filename, binary);
   await mkdir(output, {recursive: true});
   await writeFile(path.join(output, 'windows-offline-image.json'), JSON.stringify({

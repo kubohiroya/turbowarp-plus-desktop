@@ -30,3 +30,5 @@ exports.gitCredentialHelper = process.env.TW_PLUS_DESKTOP_GIT_CREDENTIAL_HELPER 
 exports.localExtensionSourceBuild = exports.plusRenderer && process.env.TW_PLUS_DESKTOP_EXTENSION_SOURCE_BUILD !== '0';
 // GitHub source builds follow the host capability by default; an explicit zero disables them.
 exports.githubExtensionSourceBuild = exports.localExtensionSourceBuild && process.env.TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD !== '0';
+// Fixed at startup; Windows runtime rollout remains opt-in until product acceptance.
+exports.windowsOfflineSourceBuild = process.env.TW_PLUS_DESKTOP_WINDOWS_OFFLINE_SOURCE_BUILD === '1';

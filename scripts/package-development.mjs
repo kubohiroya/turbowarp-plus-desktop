@@ -7,6 +7,7 @@ import asar from '@electron/asar';
 import {FuseState, FuseV1Options, getCurrentFuseWire} from '@electron/fuses';
 import {Arch, build, Platform} from 'electron-builder';
 import {verifyEditorWorkbench} from './editor-workbench-pin.mjs';
+import {requireWindowsProductAcceptance} from './windows-product-acceptance.mjs';
 
 const desktop = path.resolve(import.meta.dirname, '..');
 const [target, arch, sourceFile] = process.argv.slice(2);
@@ -20,6 +21,8 @@ assert.ok(selected?.hosts.includes(process.platform) && arch === selected.arch &
   'Usage: node scripts/package-development.mjs <dmg arm64|nsis x64|AppImage x64> <Editor site/source.json> on a supported host');
 const {platform, extension} = selected;
 const crossBuild = platform.nodeName !== process.platform;
+// No installer generation before the same code/runtime passed the complete product path.
+if (target === 'nsis') await requireWindowsProductAcceptance();
 
 const readJson = async filename => JSON.parse(await fs.readFile(filename, 'utf8'));
 const output = path.join(desktop, 'dist/development-package');

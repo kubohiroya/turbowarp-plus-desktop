@@ -1,0 +1,77 @@
+{
+  "formatVersion": 1,
+  "status": "local product integration candidate; Windows build, size and native acceptance pending",
+  "dateJST": "2026-11-30",
+  "branch": "feat/extensions/windows-source-sandbox",
+  "base": "feat/extensions/linux-source-sandbox",
+  "previousPublicHead": "7328a2e030d3f59a4e6c8ed53c725459ced14061",
+  "previousPrototypeEvidence": "windows-offline-runtime.json",
+  "runtimeBuildConfiguration": {
+    "arguments": [
+      "x64",
+      "vs2022",
+      "nonpm",
+      "nocorepack",
+      "small-icu",
+      "no-cctest",
+      "no-NODE-OPTIONS",
+      "openssl-no-asm"
+    ],
+    "configureFlags": [
+      "--without-inspector",
+      "--without-amaro",
+      "--without-sqlite",
+      "--without-node-snapshot"
+    ]
+  },
+  "runtimeBytes": null,
+  "limitsUnchanged": {
+    "perFileBytes": 67108864,
+    "downloadBytes": 67108864,
+    "payloadBytes": 134217728
+  },
+  "capabilities": [],
+  "registryRead": false,
+  "hostRegistryAclMutation": false,
+  "unrestrictedFallback": false,
+  "flag": {
+    "environment": "TW_PLUS_DESKTOP_WINDOWS_OFFLINE_SOURCE_BUILD",
+    "default": false,
+    "startupOnly": true
+  },
+  "localTests": {
+    "unitAndUI": {
+      "passed": 37,
+      "failed": 0,
+      "skipped": 0
+    },
+    "macOSNative": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "macOSActualASAR": {
+      "outerTestsPassed": 1,
+      "nativePassed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "allFourGoldenOutputsMatch": true,
+      "modifiedHelperRejected": true,
+      "renderer": "build-info fixture",
+      "networkTransport": "fixed archive broker fixture"
+    },
+    "macOSPreGuardCanaryFailureRetained": true,
+    "windowsPolicyProbeCrossCompiled": true,
+    "workflowBuildFlagsAndPackageExclusionMatch": true
+  },
+  "windowsProductNative": null,
+  "windowsProductASAR": null,
+  "nsisEligible": false,
+  "nsisStarted": false,
+  "published": false,
+  "notes": [
+    "New size must be measured in a fresh Windows build; old oversized artifact rejected",
+    "Prototype evidence is historical, not product acceptance",
+    "Full renderer/Loader GUI, signed artifacts, profile capacity and live CDN remain follow-up"
+  ]
+}

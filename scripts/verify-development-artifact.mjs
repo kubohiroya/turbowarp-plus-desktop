@@ -28,6 +28,8 @@ export async function verifyExtractedProduct ({executable, resources, expectedBu
     assert.deepEqual(asar.extractFile(archive, 'src-main/' + file.name), await fs.readFile(path.join(root, 'src-main', file.name)),
       'The extracted product differs from the source under test: ' + file.name);
   }
+  assert.deepEqual(asar.extractFile(archive, 'config/feature-flags.js'), await fs.readFile(path.join(root, 'config/feature-flags.js')),
+    'The product must retain the reviewed startup flags');
   const buildInfo = JSON.parse(asar.extractFile(archive, 'dist-renderer-webpack/editor/plus-gui/build-info.json'));
   assert.deepEqual(buildInfo, expectedBuildInfo, 'The extracted renderer belongs to another build');
   const tools = path.join(resources, 'standard-extension-tools', process.arch);
@@ -40,6 +42,11 @@ export async function verifyExtractedProduct ({executable, resources, expectedBu
     assert.match(lock.file, /^source-(?:sandbox|cache-lock)(?:\.exe)?$/u);
     assert.equal(await sha256(path.join(tools, lock.file)), lock.sha256, 'A final helper differs from its integrity lock');
     helperHashes[lock.file] = lock.sha256;
+    if (lock.probeFile) {
+      assert.equal(lock.probeFile, 'source-runtime-probe.exe');
+      assert.equal(await sha256(path.join(tools, lock.probeFile)), lock.probeSHA256, 'A final policy probe differs from its integrity lock');
+      helperHashes[lock.probeFile] = lock.probeSHA256;
+    }
   }
   execFileSync(process.execPath, ['scripts/verify-native-source-host.mjs'], {cwd: root, stdio: 'inherit', timeout: 180_000,
     env: {...process.env, TW_PLUS_SOURCE_BUILD_ELECTRON: executable, TW_PLUS_SOURCE_BUILD_RESOURCES: resources,

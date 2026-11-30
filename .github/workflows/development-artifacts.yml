@@ -6,7 +6,7 @@ on:
       verification:
         description: Verification scope
         type: choice
-        options: [full, native, d3, package, windows-runtime]
+        options: [full, native, d3, package, windows-runtime, windows-product]
         default: full
       native_platform:
         description: Native source host
@@ -42,7 +42,7 @@ permissions:
 
 jobs:
   windows-offline-runtime:
-    if: github.event_name == 'workflow_dispatch' && inputs.verification == 'windows-runtime'
+    if: github.event_name == 'workflow_dispatch' && (inputs.verification == 'windows-runtime' || inputs.verification == 'windows-product')
     name: Experimental offline Node / zero-capability Windows LPAC
     runs-on: windows-2025
     timeout-minutes: 120
@@ -52,6 +52,7 @@ jobs:
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       GIT_TERMINAL_PROMPT: '0'
+      TW_PLUS_SOURCE_BUILD_WITH_OFFLINE_RUNTIME: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,7 +80,7 @@ jobs:
         shell: cmd
         working-directory: dist/offline-node-source
         env:
-          config_flags: --without-inspector
+          config_flags: --without-inspector --without-amaro --without-sqlite --without-node-snapshot
         run: vcbuild.bat x64 vs2022 nonpm nocorepack small-icu no-cctest no-NODE-OPTIONS openssl-no-asm
       - uses: actions/download-artifact@v4
         if: inputs.windows_runtime_reuse
@@ -105,6 +106,14 @@ jobs:
         env:
           TW_PLUS_SOURCE_PRODUCT_TEMPLATE: ${{ github.workspace }}/source-template
         run: node scripts/verify-windows-offline-runtime.mjs dist/offline-node-source/Release/node.exe
+      - name: Verify product IPC and runtime cache boundaries
+        if: inputs.verification == 'windows-product'
+        run: node --test test/standard-extension-tool-cache.test.js test/standard-extension-runtime.test.js test/windows-product-acceptance.test.mjs test/github-extension-source-jobs.test.js test/github-extension-source-install.test.js
+      - name: Verify the complete product source path and actual ASAR without creating NSIS
+        if: inputs.verification == 'windows-product'
+        env:
+          TW_PLUS_SOURCE_PRODUCT_TEMPLATE: ${{ github.workspace }}/source-template
+        run: node scripts/verify-windows-product-source.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -114,6 +123,8 @@ jobs:
             dist/offline-node-source/Release/node.exe
             dist/offline-node-source/LICENSE
             build/windows-offline-runtime.json
+            dist-standard-extension-tools/
+            dist-standard-extension-tool-assets/
           if-no-files-found: error
           retention-days: 14
   d3-fixture:
@@ -165,7 +176,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   source-intel:
-    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package' && inputs.verification != 'windows-runtime'
+    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package' && inputs.verification != 'windows-runtime' && inputs.verification != 'windows-product'
     name: Native source / macOS Intel
     runs-on: macos-15-intel
     timeout-minutes: 20
@@ -205,7 +216,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   source-capability:
-    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package' && inputs.verification != 'windows-runtime'
+    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package' && inputs.verification != 'windows-runtime' && inputs.verification != 'windows-product'
     name: Source capability / ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -220,7 +231,7 @@ jobs:
           node-version: 26
       - run: node --test test/source-build-capability.test.js
   package:
-    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'windows-runtime'
+    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'windows-runtime' && inputs.verification != 'windows-product'
     name: ${{ matrix.os }} / ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45

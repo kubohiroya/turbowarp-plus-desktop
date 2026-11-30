@@ -62,7 +62,10 @@ module.exports = function registerNativeSourceBoundaries (options = {}) {
       const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'tw-native-owner-')));
       t.after(() => fs.rm(root, {recursive: true, force: true}));
       const worker = path.join(root, 'wait.cjs');
-      await fs.writeFile(worker, 'console.log(JSON.stringify({pid:process.pid}));setTimeout(()=>process.exit(0),10000);');
+      // Match the product worker: consume the request only after the native guard is ready.
+      await fs.writeFile(worker, `process.stdin.resume();process.stdin.on('end',()=>{
+        console.log(JSON.stringify({pid:process.pid}));setTimeout(()=>process.exit(0),10000);
+      });`);
       const options = {executable: workerExecutable, offlineRuntime, appRoot: path.resolve(executable, '../..'), worker,
         helper: path.join(tools, process.platform === 'win32' ? 'source-sandbox.exe' : 'source-sandbox')};
       const parent = spawn(process.execPath, ['-e', `

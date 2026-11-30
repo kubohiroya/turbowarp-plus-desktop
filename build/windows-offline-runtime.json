@@ -1,14 +1,28 @@
 {
   "formatVersion": 1,
   "recipe": "turbowarp-windows-offline-node-v1",
-  "status": "experimental; not a product runtime or published asset",
+  "status": "product integration candidate; Windows native size and acceptance pending",
   "platform": "win32",
   "arch": "x64",
   "nodeVersion": "24.22.1",
   "sourceCommit": "ce7aaf1cee78b8cf0ce17364260535c418d3ed26",
   "buildConfiguration": {
-    "arguments": ["x64", "vs2022", "nonpm", "nocorepack", "small-icu", "no-cctest", "no-NODE-OPTIONS", "openssl-no-asm"],
-    "configureFlags": ["--without-inspector"]
+    "arguments": [
+      "x64",
+      "vs2022",
+      "nonpm",
+      "nocorepack",
+      "small-icu",
+      "no-cctest",
+      "no-NODE-OPTIONS",
+      "openssl-no-asm"
+    ],
+    "configureFlags": [
+      "--without-inspector",
+      "--without-amaro",
+      "--without-sqlite",
+      "--without-node-snapshot"
+    ]
   },
   "sourceFiles": {
     "deps/uv/src/win/winsock.c": "f9621966b332d29926ac6471b0aa08ef4f46be0b58cde852155592dc4de88590",

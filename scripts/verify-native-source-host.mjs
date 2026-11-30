@@ -27,7 +27,7 @@ if (process.platform === 'win32') {
   const resources = process.env.TW_PLUS_SOURCE_BUILD_RESOURCES;
   const helper = path.join(resources || path.join(root, 'dist-standard-extension-tools'),
     ...(resources ? ['standard-extension-tools'] : []), process.arch, 'source-sandbox.exe');
-  const probe = spawnSync(helper, ['--probe', executable],
+  const probe = spawnSync(helper, ['--probe', path.join(path.dirname(helper), 'source-runtime-probe.exe')],
     {env: {}, timeout: 3000, maxBuffer: 4096, windowsHide: true});
   const available = !probe.error && probe.status === 0 && probe.stdout.equals(Buffer.from('READY\n'));
   const moduleRoot = process.env.TW_PLUS_SOURCE_BUILD_APP_ASAR || root;
@@ -38,7 +38,7 @@ if (process.platform === 'win32') {
     const {createStandardExtensionBuilder}=require(${JSON.stringify(path.join(moduleRoot, 'src-main/standard-extension-source-build'))});
     const builder=createStandardExtensionBuilder({...${JSON.stringify(options)},fetchTools:async()=>{downloads++;throw Error('Unexpected tool download')}});
     console.log(JSON.stringify({available:Boolean(builder),downloads}));
-  `], {env: {ELECTRON_RUN_AS_NODE: '1'}, encoding: 'utf8', timeout: 5000, maxBuffer: 4096, windowsHide: true}));
+  `], {env: {ELECTRON_RUN_AS_NODE: '1', TW_PLUS_DESKTOP_WINDOWS_OFFLINE_SOURCE_BUILD: '1'}, encoding: 'utf8', timeout: 5000, maxBuffer: 4096, windowsHide: true}));
   assert.equal(factory.available, available, 'A runtime which cannot start within LPAC must not expose a source capability');
   assert.equal(factory.downloads, 0, 'Availability must not fetch the compiler');
   const evidence = {platform: process.platform, arch: process.arch, available, capabilityMatchesRuntime: true,
@@ -59,6 +59,8 @@ if (process.platform === 'win32') {
     path.join(root, 'test/fixtures/windows-registry-probe.c'), '/Fe:' + probe, '/Fo:' + probe + '.obj',
     '/link', '/NODEFAULTLIB', '/ENTRY:probe_entry', '/SUBSYSTEM:WINDOWS', 'kernel32.lib', 'advapi32.lib'], {cwd: root, stdio: 'inherit'});
   environment.TW_PLUS_SOURCE_BUILD_REGISTRY_PROBE = probe;
+  environment.TW_PLUS_DESKTOP_WINDOWS_OFFLINE_SOURCE_BUILD = '1';
+  environment.TW_PLUS_SOURCE_BUILD_OFFLINE_RUNTIME = path.join(root, 'dist-standard-extension-compiler', process.arch, 'runtime/node.exe');
   testFiles.push('test/windows-source-registry.test.js');
 }
 const acceptance = spawnSync(executable, ['--test', '--test-reporter=tap', ...testFiles],
@@ -71,4 +73,4 @@ const count = name => Number([...transcript.matchAll(new RegExp('^# ' + name + '
 const summary = {passed: count('pass'), failed: count('fail'), skipped: count('skipped')};
 await writeFile(path.join(output, 'native-summary.json'), JSON.stringify(summary, null, 2) + '\n');
 assert.equal(acceptance.status, 0, 'Native source acceptance failed');
-assert.ok(summary.passed >= (process.platform === 'win32' ? 6 : 5)); assert.equal(summary.failed, 0); assert.equal(summary.skipped, 0);
+assert.ok(summary.passed >= (process.platform === 'win32' ? 7 : 5)); assert.equal(summary.failed, 0); assert.equal(summary.skipped, 0);

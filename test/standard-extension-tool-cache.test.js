@@ -8,7 +8,7 @@ const {gzipSync} = require('node:zlib');
 const {createToolCache, validateDescriptor, writeToolArchive} = require('../src-main/standard-extension-tool-cache');
 const {inspectPayload} = require('../src-main/standard-extension-payload');
 
-async function fixture (t) {
+async function fixture (t, runtime = false) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'tw-tools-test-')));
   t.after(() => fs.rm(root, {recursive: true, force: true}));
   const source = path.join(root, 'source');
@@ -16,18 +16,28 @@ async function fixture (t) {
   await fs.writeFile(path.join(source, 'worker.mjs'), 'owned worker');
   await fs.writeFile(path.join(source, 'node_modules/test/LICENSE'), 'fixed license');
   await fs.writeFile(path.join(source, 'zzz'), '');
-  const lock = {formatVersion: 1, recipe: 'turbowarp-standard-worker-v1', platform: process.platform, arch: process.arch,
-    electronVersion: '43.8.4', packages: {'@kubohiroya/sb3-toolchain': {version: '0.31.3'},
+  let runtimeLock;
+  if (runtime) {
+    await fs.mkdir(path.join(source, 'runtime'));
+    await fs.writeFile(path.join(source, 'runtime/node.exe'), 'MZfixed runtime');
+    await fs.writeFile(path.join(source, 'runtime/LICENSE'), 'runtime license');
+    await fs.writeFile(path.join(source, 'runtime/build.json'), 'fixed source and build');
+    runtimeLock = {kind: 'windows-offline-node-v1', nodeVersion: '24.22.1', sourceCommit: 'ce7aaf1cee78b8cf0ce17364260535c418d3ed26',
+      file: 'runtime/node.exe', sha256: createHash('sha256').update('MZfixed runtime').digest('hex'),
+      buildSHA256: createHash('sha256').update('fixed source and build').digest('hex')};
+  }
+  const lock = {formatVersion: 1, recipe: 'turbowarp-standard-worker-v1', platform: runtime ? 'win32' : process.platform, arch: runtime ? 'x64' : process.arch,
+    ...(runtimeLock && {runtime: runtimeLock}), electronVersion: '43.8.4', packages: {'@kubohiroya/sb3-toolchain': {version: '0.31.3'},
       rolldown: {version: '1.3.4', integrity: 'sha512-' + 'A'.repeat(86) + '=='}}, ...inspectPayload(source)};
   await fs.writeFile(path.join(source, 'compiler-lock.json'), JSON.stringify(lock) + '\n');
   const archive = path.join(root, 'payload.twcompiler.gz');
   const download = await writeToolArchive(source, archive);
-  download.url = `https://github.com/kubohiroya/turbowarp-plus-desktop/releases/download/toolchains-v1/compiler-${process.platform}-${process.arch}-${download.sha256}.twcompiler.gz`;
+  download.url = `https://github.com/kubohiroya/turbowarp-plus-desktop/releases/download/toolchains-v1/compiler-${lock.platform}-${lock.arch}-${download.sha256}.twcompiler.gz`;
   const descriptor = {formatVersion: 1, lock, download};
   const bytes = await fs.readFile(archive);
   let calls = 0;
   const held = new Set();
-  const options = {descriptor, directory: path.join(root, 'cache'), acquireLock: async filename => {
+  const options = {descriptor, platform: lock.platform, arch: lock.arch, directory: path.join(root, 'cache'), acquireLock: async filename => {
     if (held.has(filename)) throw Object.assign(new Error(), {code: 'LOCAL_EXTENSION_SOURCE_BUSY'});
     held.add(filename);
     return {signal: new AbortController().signal, release: async () => { held.delete(filename); }};
@@ -131,4 +141,37 @@ test('only the application descriptor chooses safe platform-specific files and a
   const redirected = createToolCache({...f.options, fetchImpl: async () =>
     new Response(null, {status: 302, headers: {location: 'https://example.com/stolen'}})});
   await assert.rejects(redirected.use(new AbortController().signal, () => assert.fail('Untrusted redirect ran')));
+});
+
+
+test('runtime members account exact transport bytes and a forged cache lock cannot bless a modified executable', async t => {
+  const f = await fixture(t, true), cache = createToolCache(f.options), signal = new AbortController().signal;
+  const info = cache.environmentInfo(); assert.equal(f.calls(), 0);
+  assert.ok(info.additionalRuntimeDownloadBytes > 0 && info.toolDownloadBytes > 0);
+  assert.equal(info.additionalRuntimeDownloadBytes + info.toolDownloadBytes, f.bytes.length);
+  let payload;
+  await cache.use(signal, async result => {
+    payload = result.payload;
+    assert.equal(result.acquisition.additionalRuntimeDownloadBytes, info.additionalRuntimeDownloadBytes);
+    assert.equal(result.acquisition.toolDownloadBytes, info.toolDownloadBytes);
+    assert.equal(await fs.readFile(path.join(payload, 'runtime/node.exe'), 'utf8'), 'MZfixed runtime');
+  });
+  const bytes = Buffer.from('MZfixed runtime').fill(1);
+  await fs.writeFile(path.join(payload, 'runtime/node.exe'), bytes);
+  const lockFile = path.join(payload, 'compiler-lock.json');
+  const forged = JSON.parse(await fs.readFile(lockFile, 'utf8'));
+  forged.runtime.sha256 = createHash('sha256').update(bytes).digest('hex');
+  forged.files.find(item => item.file === forged.runtime.file).sha256 = forged.runtime.sha256;
+  await fs.writeFile(lockFile, JSON.stringify(forged) + '\n');
+  assert.equal(cache.environmentInfo().state, 'required');
+  await cache.use(signal, async result => assert.equal(await fs.readFile(path.join(result.payload, 'runtime/node.exe'), 'utf8'), 'MZfixed runtime'));
+  assert.equal(f.calls(), 2);
+  await cache.use(signal, result => {
+    assert.equal(result.acquisition.toolDownloadBytes, 0); assert.equal(result.acquisition.additionalRuntimeDownloadBytes, 0);
+  });
+  assert.equal(cache.environmentInfo().additionalRuntimeDownloadBytes, 0);
+  for (const runtimeBytes of [0, -1, f.bytes.length + 1]) {
+    const descriptor = structuredClone(f.options.descriptor); descriptor.download.runtimeBytes = runtimeBytes;
+    assert.throws(() => validateDescriptor(descriptor, 'win32', 'x64'));
+  }
 });

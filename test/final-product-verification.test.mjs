@@ -16,6 +16,8 @@ test('the extracted ASAR code compiles with the actual runtime and rejects a mod
     const source = path.join(stage, 'source'), resources = path.join(stage, 'resources');
     await mkdir(resources, {recursive: true});
     await cp(path.join(root, 'src-main'), path.join(source, 'src-main'), {recursive: true});
+    await mkdir(path.join(source, 'config'), {recursive: true});
+    await cp(path.join(root, 'config/feature-flags.js'), path.join(source, 'config/feature-flags.js'));
     const renderer = path.join(source, 'dist-renderer-webpack/editor/plus-gui');
     await mkdir(renderer, {recursive: true});
     const expectedBuildInfo = {fixture: 'final-product-ASAR-regression'};
@@ -29,5 +31,15 @@ test('the extracted ASAR code compiles with the actual runtime and rejects a mod
     const lock = JSON.parse(await readFile(path.join(resources, 'standard-extension-tools', process.arch, 'sandbox-lock.json')));
     await writeFile(path.join(resources, 'standard-extension-tools', process.arch, lock.file), 'altered after packaging');
     await assert.rejects(verifyExtractedProduct({executable, resources, expectedBuildInfo}), /final helper differs/u);
+    let modifiedPolicyProbeRejected;
+    if (lock.probeFile) {
+      const helper = path.join(resources, 'standard-extension-tools', process.arch, lock.file);
+      await cp(path.join(root, 'dist-standard-extension-tools', process.arch, lock.file), helper);
+      await writeFile(path.join(resources, 'standard-extension-tools', process.arch, lock.probeFile), 'altered policy probe');
+      await assert.rejects(verifyExtractedProduct({executable, resources, expectedBuildInfo}), /final policy probe differs/u);
+      modifiedPolicyProbeRejected = true;
+    }
     await writeFile(path.join(stage, 'regression-evidence.json'), JSON.stringify(result));
+    if (process.env.TW_PLUS_SOURCE_BUILD_PRODUCT_EVIDENCE) await writeFile(process.env.TW_PLUS_SOURCE_BUILD_PRODUCT_EVIDENCE,
+      JSON.stringify({...result, modifiedHelperRejected: true, ...(modifiedPolicyProbeRejected && {modifiedPolicyProbeRejected})}, null, 2) + '\n');
   });

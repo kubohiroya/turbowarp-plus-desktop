@@ -1,8 +1,8 @@
-# Windowsの能力0 LPACで使うoffline runtime試作
+# Windowsの能力0 LPACで使うoffline runtimeと製品接続
 
 対象は [Desktop #67](https://github.com/kubohiroya/turbowarp-plus-desktop/issues/67) と [Toolchain #103](https://github.com/kubohiroya/sb3-toolchain/issues/103)。ブランチ `feat/extensions/windows-source-sandbox`、[PR #99](https://github.com/kubohiroya/turbowarp-plus-desktop/pull/99)、base `feat/extensions/linux-source-sandbox`。依存順は #97 → #98 → #99。
 
-[試作CI 46361424229](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46361424229)はhead `1899245e866cf445c48509c7e299eaa308aee01a` で7成功・失敗0・skip0。能力0のLPACで起動、実compile、全4成果物hash、OS拒否、予算、親死亡、暗号乱数を確認した。**製品builderは試作runtimeを選ばず、Windowsの製品能力は未対応/取得0のまま。必要時取得への接続と容量上限への対応が残り、最終NSISは未開始。**
+[試作CI 46361424229](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46361424229)はhead `1899245e866cf445c48509c7e299eaa308aee01a` で7成功・失敗0・skip0。能力0のLPACで起動、実compile、全4成果物hash、OS拒否、予算、親死亡、暗号乱数を確認した。**これは従来の試作結果であり、以下の容量削減・製品接続候補の成功証拠ではない。Windowsの新build/製品受け入れは未実施、既定OFF、最終NSISは未開始。**
 
 ## 方式と境界
 
@@ -24,7 +24,7 @@ Windows compiler内にはapp所有のpackage.jsonを固定してlock/descriptor�
 
 ## 検証と固定artifact
 
-手動scope `verification=windows-runtime` だけが試作を実行し、package jobは明示的に除外する。NSIS生成/実行、Release/npm公開のstepはない。テスト制御はRunAsNode fuse確認済みElectron、隔離workerは固定Nodeを使う。
+手動scope `verification=windows-runtime` は試作、`verification=windows-product` は試作に加えて製品のcache/builder/ASAR経路を検証し、いずれもpackage jobを明示的に除外する。NSIS生成/実行、Release/npm公開のstepはない。テスト制御はRunAsNode fuse確認済みElectron、隔離workerは固定Nodeを使う。
 
 | 検査 | 成功結果 |
 | --- | --- |
@@ -42,7 +42,7 @@ Node buildはrun `46358112732`/head `fa27f421c9d923192f801d7ed558cb09af5ecd96` �
 
 ## 容量と製品接続のDoD
 
-runtimeは **73,725,440 bytes（約70.31 MiB）**。現行の単体64 MiB上限を **6,616,576 bytes超える**。上限を緩める変更や、超過を無視した製品接続はしていない。CI ZIP容量26,604,927 bytesを、そのまま製品の追加取得量として表示しない。
+従来の試作runtimeは **73,725,440 bytes（約70.31 MiB）**。現行の単体64 MiB上限を **6,616,576 bytes超える**。上限を緩める変更や、超過を無視した製品接続はしていない。CI ZIP容量26,604,927 bytesを、そのまま製品の追加取得量として表示しない。
 
 試作成功だけではNSISへ進まない。
 
@@ -57,6 +57,31 @@ runtimeは **73,725,440 bytes（約70.31 MiB）**。現行の単体64 MiB上限�
 
 runtimeは必要時取得とし、installerへ同梱する予定はない。未知のNode版へ自動追随せず、更新時にも同じ検証を要求する。
 
+## 容量削減・製品接続候補（2026-11-30 JST）
+
+現在の候補は `small-icu` とN-API・暗号処理を残し、Inspectorに加えてAmaro、SQLite、Node startup snapshot/code cacheを除く。固定Nodeのconfigure.pyが持つ `--without-amaro --without-sqlite --without-node-snapshot` を指定する。単体64 MiB・圧縮64 MiB・展開128 MiBの上限は変更しない。旧70.31 MiB artifactはbuild条件が異なるため再利用を拒否し、`windows_runtime_reuse=false` の新buildを要求する。**新exeの実容量は未測定で、容量超過の解消済みとは扱わない。** snapshotを除く影響も従来の起動1500 ms・compile/資源予算のまま実OSで判定する。
+
+Windows専用flag `TW_PLUS_DESKTOP_WINDOWS_OFFLINE_SOURCE_BUILD=1` は起動時固定・既定OFF（`config/feature-flags.js`）。既存のlocal/GitHub source build flagも引き続き必要。通常拡張の利用では取得しない。Windowsの選択前にはcompilerを取得せず、同梱したCRT/console不要のnative policy probeを同じLPAC/Jobで起動し、能力0・LPAC・system RNGを確認する。runtime取得後は実Nodeを隔離内で起動し、worker結果の実Node版/OS/archとElectron欄が存在しないことを照合する。probeもapp所有hashで固定し、どちらかが不成立なら機能を返さない/ビルドを失敗させる。
+
+runtimeはcompilerと同じ固定archive・kernel lock・atomic cache generationへ接続する。descriptorに固定Node版、source commit、exe/build証拠のhash、LICENSE、全ファイルのsize/hashを含める。compiler/runtimeを独立したgzip memberへ分け、従来のTWCP1展開形式を保ちながら、実圧縮byte数をruntime分とcompiler分に分配する。UIは両者の合計を取得量として表示し、再利用では両方0にする。既存のreceipt検証を継続し、保存形式やElectron版を偽装しない。helperの能力・ACL・継承handle・Job条件は変更しない。
+
+| 検証段階 | DoD・現在の状態 |
+| --- | --- |
+| ローカル単体/UI | 対象37件成功、失敗/skip0。固定runtime契約、cache改変/偽lock、取消/不正archive、取得量合計、IPC/Loader、既定OFF、NSIS gateを検査 |
+| 共通macOS回帰 | native5件成功、失敗/skip0。実ASAR内mainコードでもnative5件と全4成果物hash、削除後再取得、helper改変拒否が成功。rendererはbuild-info fixture、取得は固定archiveを返すbroker fixture。可視UI/公開CDN/Windows/最終配布物の受け入れとは区別 |
+| Windows新build | 未実施。新exeと実archiveの64 MiB・payload128 MiB以内、固定source/patch/build/PE/実体hashの一致を要求 |
+| Windows製品native | 未実施。7成功・失敗0・skip0、private registry read/write・永続Environment readの拒否、file/process/network/env拒否、正の通信対照とisolated接続0、crypto、lock/親死亡、取消/出力/timeout/memory、local/GitHub snapshot compile、共有/削除後再取得、cached runtime改変後の検証済み再取得を要求 |
+| Windows実ASAR | 未実施。同じ製品mainコード・実Electron制御・固定Nodeで上記7件/全4成果物hashを要求。helperとpolicy probeの改変拒否も検査 |
+| 最終NSIS | 未開始。上記全成功の証拠とcode identity、runtime hash、descriptor/helper/probeの実体hashが一致するまでpackage scriptが生成前に拒否。今回のwindows-product scopeにはNSIS生成stepがない |
+
+`windows-product-acceptance.json` は全成功後だけ出力する。partial/skip/失敗/容量超過/異なるcodeやruntime/異なるtoolsではNSIS gateを満たさない。コードの同一性は実装・設定・workflow・test・依存のGit blobで照合し、docsだけの更新は再実行理由にしない。署名後hash、安定版全検証、profile実容量、公開CDN live配信は後続の受け入れとして残す。
+
+今回の親死亡canaryでは、監視準備前に応答する旧fixtureでmacOS初回1件の失敗を再現した。製品workerと同じ入力待ち後にPIDを返す順序へ修正し、停止のassertや4秒の確認期間は維持してnative5件とASAR5件が成功した。失敗ログを保持し、過去の未確定な全失敗原因を解明したとは断定しない。
+
+- Doing: 容量削減buildと製品経路のWindows実測。branch `feat/extensions/windows-source-sandbox`、依存 #97 → #98 → #99。
+- ToDo: Windows新build → 製品native/ASAR全否定成功 → 別段階の最終NSIS抽出検証。署名/live配信はさらに後続。
+- Done: 上記ローカル37件・共通macOS native/ASAR、workflowのbuild条件一致/package除外確認、native policy probeのWindows x64クロスコンパイル。
+
 ## 運用ログ（2026-11-30 JST）
 
 - start: registryReadなしの固定Node方式を試作。
@@ -68,6 +93,8 @@ runtimeは必要時取得とし、installerへ同梱する予定はない。未�
 - done: [46361424229](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46361424229)は固定compiler内で探索を閉じ、7成功/失敗0/skip0。製品経路/容量/最終NSISはpending。
 - note: 初回の共有macOS nativeでは親死亡1件が不成立。診断付き単独5回と最終native5件は成功したが初回原因は未確定。失敗証跡を保持し、Windows結果と区別する。
 
+- start: 容量削減と製品接続候補をローカル実装。対象37件・macOS native5件・ASAR内native5件が成功。Windowsの新build/製品検証は公開承認後のCI対象で、NSISは未開始。
+
 ## rollback
 
-試作に問題があれば能力0/Windows未対応/取得0を維持し、能力付与で回避しない。実験scopeを選ばず、必要なら試作差分をrevertする。製品source buildは `TW_PLUS_DESKTOP_EXTENSION_SOURCE_BUILD=0`、GitHubのみは `TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD=0` を明示して再起動すれば停止でき、保存済みschema2作品/source/正常成果物を保持する。結果が揃うまでPR/IssueはDraft/openとする。
+候補に問題があれば `TW_PLUS_DESKTOP_WINDOWS_OFFLINE_SOURCE_BUILD` を未指定または0にして再起動し、能力0/Windows未対応/取得0へ戻す。新archiveを取得・実行せず、能力付与で回避しない。実験scopeを選ばず、必要なら試作差分をrevertする。製品source buildは `TW_PLUS_DESKTOP_EXTENSION_SOURCE_BUILD=0`、GitHubのみは `TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD=0` を明示して再起動すれば停止でき、保存済みschema2作品/source/正常成果物を保持する。結果が揃うまでPR/IssueはDraft/openとする。

@@ -145,7 +145,8 @@ export function connectGitHubExtensionSourceInstall (vm, host, onChange,
         const info = await host.environment();
         if (info?.formatVersion !== 1 || !['bundled', 'on-demand'].includes(info.kind) ||
             (info.kind === 'on-demand' && !['required', 'ready'].includes(info.state)) ||
-            (info.kind === 'on-demand' && (!Number.isSafeInteger(info.toolDownloadBytes) || info.toolDownloadBytes < 0 || info.toolDownloadBytes > 64 * 1024 * 1024)) ||
+            (info.kind === 'on-demand' && (!Number.isSafeInteger(info.toolDownloadBytes) || info.toolDownloadBytes < 0 ||
+              info.toolDownloadBytes + info.additionalRuntimeDownloadBytes > 64 * 1024 * 1024)) ||
             !Number.isSafeInteger(info.payloadBytes) || info.payloadBytes < 1 || info.payloadBytes > 128 * 1024 * 1024 ||
             ['additionalRuntimeDownloadBytes', 'cacheBytes', 'temporaryDiskBytes'].some(name =>
               !Number.isSafeInteger(info[name]) || info[name] < 0)) throw invalid();
@@ -199,7 +200,7 @@ export function connectGitHubExtensionSourceInstall (vm, host, onChange,
           if (built.status !== 'ready' || !sameSource(built.source, pinned.source)) throw invalid();
           const result = await host.result(op.job); check(op);
           op.candidate = await inspectResult(result, pinned, op.authoring.supportsSourceBuildRecords === true); check(op);
-          if (environment?.kind === 'on-demand') environment = {...environment, state: 'ready', toolDownloadBytes: 0,
+          if (environment?.kind === 'on-demand') environment = {...environment, state: 'ready', toolDownloadBytes: 0, additionalRuntimeDownloadBytes: 0,
             cacheBytes: op.candidate.measurements?.cacheBytes ?? environment.cacheBytes};
           op.phase = 'ready';
           const {bytes, build, ...candidate} = op.candidate;

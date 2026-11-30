@@ -1,6 +1,7 @@
 const {createHash} = require('node:crypto');
 const {lstatSync, readdirSync, readFileSync, realpathSync} = require('node:fs');
 const path = require('node:path');
+const {validateRuntime} = require('./standard-extension-runtime');
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const unavailable = () => Object.assign(new Error('LOCAL_EXTENSION_SOURCE_UNAVAILABLE'), {code: 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE'});
@@ -43,6 +44,7 @@ function verifyPayload (root, arch = process.arch, platform = 'darwin') {
         !lock.packages || !lock.packages['@kubohiroya/sb3-toolchain'] ||
         !lock.packages.rolldown || !/^sha512-[A-Za-z0-9+/]{86}==$/u.test(lock.packages.rolldown.integrity)) throw unavailable();
     const observed = inspectPayload(root);
+    validateRuntime(lock);
     if (JSON.stringify(observed.files) !== JSON.stringify(lock.files) || observed.bytes !== lock.bytes) throw unavailable();
     return {...lock, sha256: sha256(bytes)};
   } catch { throw unavailable(); }

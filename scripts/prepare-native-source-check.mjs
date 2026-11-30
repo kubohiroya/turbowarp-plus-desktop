@@ -31,7 +31,8 @@ const include = key => {
   }
 };
 const devDependencies = {};
-for (const name of ['@kubohiroya/sb3-toolchain', 'electron', '@electron/fuses', '@electron/asar']) {
+for (const name of ['@kubohiroya/sb3-toolchain', 'electron', '@electron/fuses', '@electron/asar', '@babel/core', '@babel/preset-env',
+  '@babel/preset-react', 'react', 'react-dom', 'webpack', 'babel-loader']) {
   const key = resolve(name); include(key); devDependencies[name] = full.packages[key].version;
 }
 const directory = path.join(root, 'dist/native-check-dependencies');
@@ -40,7 +41,8 @@ const target = path.join(directory, 'node_modules');
 await mkdir(directory, {recursive: true});
 const existing = await lstat(modules).catch(error => { if (error.code !== 'ENOENT') throw error; });
 if (existing) assert.equal(await realpath(modules), await realpath(target), 'Use a fresh checkout; preserve the existing install');
-const manifest = {name: 'desktop-native-source-check', version: '1.0.0', private: true, devDependencies};
+const {overrides} = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+const manifest = {name: 'desktop-native-source-check', version: '1.0.0', private: true, devDependencies, ...(overrides && {overrides})};
 await writeFile(path.join(directory, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
 await writeFile(path.join(directory, 'package-lock.json'), JSON.stringify({name: manifest.name, version: manifest.version,
   lockfileVersion: full.lockfileVersion, requires: true, packages: {'': manifest, ...Object.fromEntries(selected)}}) + '\n');

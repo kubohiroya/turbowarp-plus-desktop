@@ -16,7 +16,10 @@ const tools = resources ? path.join(resources, 'standard-extension-tools', proce
 const signal = () => new AbortController().signal;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
-require('./helpers/native-source-boundaries')();
+const workerExecutable = process.env.TW_PLUS_SOURCE_BUILD_OFFLINE_RUNTIME || executable;
+require('./helpers/native-source-boundaries')({workerExecutable, offlineRuntime: Boolean(process.env.TW_PLUS_SOURCE_BUILD_OFFLINE_RUNTIME)});
+if (process.platform === 'win32' && executable) require('./helpers/windows-runtime-entropy')({
+  executable: workerExecutable, helper: path.join(tools, 'source-sandbox.exe')});
 
 test('on-demand tools compile local and GitHub snapshots, reuse one cache and rebuild after deletion',
   {skip: !executable, timeout: 90_000}, async t => {
@@ -44,8 +47,9 @@ test('on-demand tools compile local and GitHub snapshots, reuse one cache and re
     const source = await builder.read(await openDirectory(sourceRoot), signal(), readDevelopmentFile);
     const first = await builder.buildResult(source, signal());
     const second = await builder.buildResult(source, signal());
-    assert.equal(first.measurements.toolDownloadBytes, descriptor.download.bytes);
-    assert.equal(second.measurements.toolDownloadBytes, 0);
+    assert.equal(first.measurements.toolDownloadBytes, descriptor.download.bytes - (descriptor.download.runtimeBytes ?? 0));
+    assert.equal(first.measurements.additionalRuntimeDownloadBytes, descriptor.download.runtimeBytes ?? 0);
+    assert.equal(second.measurements.toolDownloadBytes, 0); assert.equal(second.measurements.additionalRuntimeDownloadBytes, 0);
     assert.ok(first.measurements.temporaryDiskBytes >= descriptor.lock.bytes + descriptor.download.bytes);
     assert.equal(second.measurements.temporaryDiskBytes, 0);
     assert.deepEqual(second.files, first.files); assert.equal(downloads, 1);
@@ -59,14 +63,25 @@ test('on-demand tools compile local and GitHub snapshots, reuse one cache and re
     secondSource.files.set(settings, Buffer.from(JSON.stringify({...JSON.parse(source.files.get(settings)), id: 'secondfixture'})));
     const other = await builder.buildResult(secondSource, signal());
     assert.equal(downloads, 1); assert.equal(JSON.parse(other.files.get('extension-development.json')).id, 'secondfixture');
+    let runtimeTamperingRecovered;
+    if (descriptor.lock.runtime) {
+      assert.equal(first.environment.node, descriptor.lock.runtime.nodeVersion);
+      assert.equal(first.environment.electron, undefined);
+      const directory = path.join(root, 'extension-tools-v1', process.platform + '-' + process.arch);
+      const generation = (await fs.readdir(directory)).find(name => /^[a-f0-9]{64}$/u.test(name));
+      await fs.writeFile(path.join(directory, generation, descriptor.lock.runtime.file), 'tampered runtime must never execute');
+      assert.equal(builder.environmentInfo().state, 'required');
+      assert.deepEqual((await builder.buildResult(source, signal())).files, first.files); assert.equal(downloads, 2);
+      runtimeTamperingRecovered = true;
+    }
     const capacity = builder.environmentInfo();
     await builder.clearTools(); assert.equal(builder.environmentInfo().state, 'required');
-    assert.deepEqual((await builder.buildResult(source, signal())).files, first.files); assert.equal(downloads, 2);
+    assert.deepEqual((await builder.buildResult(source, signal())).files, first.files); assert.equal(downloads, descriptor.lock.runtime ? 3 : 2);
     await assert.rejects(fs.access(path.join(sourceRoot, 'node_modules')), {code: 'ENOENT'});
     await assert.rejects(fs.access(path.join(sourceRoot, 'dist')), {code: 'ENOENT'});
     if (process.env.TW_PLUS_SOURCE_BUILD_EVIDENCE) await fs.writeFile(process.env.TW_PLUS_SOURCE_BUILD_EVIDENCE + '-compiler.json',
       JSON.stringify({platform: process.platform, arch: process.arch, descriptor, capacity, first: first.measurements,
         repeat: second.measurements, anotherExtension: other.measurements, downloads,
         outputs: Object.fromEntries([...first.files].map(([name, bytes]) => [name, sha256(bytes)])), receipt: github.receipt,
-        clearedAndRebuilt: true}, null, 2) + '\n');
+        clearedAndRebuilt: true, ...(runtimeTamperingRecovered && {runtimeTamperingRecovered})}, null, 2) + '\n');
   });

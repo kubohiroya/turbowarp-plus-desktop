@@ -75,10 +75,41 @@ async function prepare (platform, arch) {
         name: 'turbowarp-standard-compiler-runtime', private: true, type: 'module'
       }) + '\n');
     }
+    let runtime;
+    if (platform === 'win32' && process.env.TW_PLUS_SOURCE_BUILD_WITH_OFFLINE_RUNTIME === '1') {
+      const recipe = JSON.parse(await readFile(path.join(desktop, 'build/windows-offline-runtime.json'), 'utf8'));
+      const build = JSON.parse(await readFile(path.join(desktop, 'dist/native-source-evidence/windows-offline-build.json'), 'utf8'));
+      const image = JSON.parse(await readFile(path.join(desktop, 'dist/native-source-evidence/windows-offline-image.json'), 'utf8'));
+      if (build.recipe !== recipe.recipe || build.capabilities?.length !== 0 || build.hostRegistryAclMutation !== false ||
+          build.unrestrictedFallback !== false || image.capabilities?.length !== 0 || image.originalSubsystem !== 3 ||
+          build.sourceCommit !== recipe.sourceCommit || build.nodeVersion !== recipe.nodeVersion ||
+          JSON.stringify(build.buildConfiguration) !== JSON.stringify(recipe.buildConfiguration) ||
+          JSON.stringify(build.sourceFiles) !== JSON.stringify(recipe.sourceFiles) ||
+          image.subsystem !== 2 || image.signed !== false || image.codeAndDataUnchanged !== true) throw new Error('Unverified offline runtime build');
+      if (Object.keys(build.patchedFiles ?? {}).sort().join() !== Object.keys(recipe.sourceFiles).sort().join()) {
+        throw new Error('Unexpected runtime source patch set');
+      }
+      for (const [file, hash] of Object.entries(build.patchedFiles)) {
+        const source = await readFile(path.join(desktop, 'dist/offline-node-source', file));
+        if (createHash('sha256').update(source).digest('hex') !== hash) throw new Error('Runtime source differs from patch proof');
+      }
+      const binary = await readFile(path.join(desktop, 'dist/offline-node-source/Release/node.exe'));
+      const hash = createHash('sha256').update(binary).digest('hex');
+      if (binary.length > 64 * 1024 * 1024 || binary.length !== image.bytes || hash !== image.runtimeSHA256) {
+        throw new Error('Offline runtime exceeds 64 MiB or differs from its fixed image proof');
+      }
+      const directory = path.join(target, 'runtime'); await mkdir(directory);
+      await writeFile(path.join(directory, 'node.exe'), binary);
+      await cp(path.join(desktop, 'dist/offline-node-source/LICENSE'), path.join(directory, 'LICENSE'));
+      const provenance = JSON.stringify({build, image}) + '\n';
+      await writeFile(path.join(directory, 'build.json'), provenance);
+      runtime = {kind: 'windows-offline-node-v1', nodeVersion: recipe.nodeVersion, sourceCommit: recipe.sourceCommit,
+        file: 'runtime/node.exe', sha256: hash, buildSHA256: createHash('sha256').update(provenance).digest('hex')};
+    }
     const observed = payloadTools.inspectPayload(target);
     await writeFile(path.join(target, 'compiler-lock.json'), JSON.stringify({
       formatVersion: 1, recipe: 'turbowarp-standard-worker-v1', platform, arch,
-      electronVersion: dependencyLock.packages['node_modules/electron'].version, packages, ...observed
+      electronVersion: dependencyLock.packages['node_modules/electron'].version, packages, ...(runtime && {runtime}), ...observed
     }) + '\n');
     await prepareDistribution(target);
   } catch (error) {
@@ -136,8 +167,17 @@ export async function prepareDistribution (payload) {
       if (process.platform !== 'linux' || process.arch !== lock.arch) throw new Error('Build the Linux sandbox on its native target');
       execFileSync('cc', ['-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', source, '-o', helper], {stdio: 'inherit'});
     }
+    let probe;
+    if (windows) {
+      const filename = path.join(target, 'source-runtime-probe.exe');
+      execFileSync('cl.exe', ['/nologo', '/std:c17', '/O2', '/GS-', '/Zl', '/W4', '/WX',
+        path.join(desktop, 'build/source-runtime-probe-windows.c'), '/Fe:' + filename, '/Fo:' + filename + '.obj',
+        '/link', '/NODEFAULTLIB', '/ENTRY:probe_entry', '/SUBSYSTEM:WINDOWS', 'kernel32.lib', 'advapi32.lib'], {stdio: 'inherit'});
+      await rm(filename + '.obj', {force: true});
+      probe = {probeFile: path.basename(filename), probeSHA256: createHash('sha256').update(await readFile(filename)).digest('hex')};
+    }
     await writeFile(path.join(target, 'sandbox-lock.json'), JSON.stringify({formatVersion: 1,
-      file: path.basename(helper), sha256: createHash('sha256').update(await readFile(helper)).digest('hex')}) + '\n');
+      file: path.basename(helper), sha256: createHash('sha256').update(await readFile(helper)).digest('hex'), ...probe}) + '\n');
     await rm(path.join(target, 'source-sandbox.obj'), {force: true});
   }
   return {descriptor, filename};
