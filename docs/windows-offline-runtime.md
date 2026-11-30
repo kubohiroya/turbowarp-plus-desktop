@@ -105,6 +105,8 @@ runtimeはcompilerと同じ固定archive・kernel lock・atomic cache generation
 
 - blocked: 新runtimeは容量・native7件成功。最初の製品CIはASARのnested path読出しで停止したためnative separatorを修正し、固定runtimeで再検証する。NSIS gateは未成立。
 
+- blocked: [再検証CI 46375677836](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46375677836)は同一runtime再利用・単体/UI37件・製品native7件成功。ASAR metadata照合も通過したが、headlessホストでrendererの自動判定がelectron APIを要求して停止。headless制御プロセスへ既存のTW_PLUS_DESKTOP_RENDERER=0を明示し、renderer APIを使わず同じbackendを再検証する。隔離workerの固定envや製品flagの既定値は変更しない。
+
 ## rollback
 
 候補に問題があれば `TW_PLUS_DESKTOP_WINDOWS_OFFLINE_SOURCE_BUILD` を未指定または0にして再起動し、能力0/Windows未対応/取得0へ戻す。新archiveを取得・実行せず、能力付与で回避しない。実験scopeを選ばず、必要なら試作差分をrevertする。製品source buildは `TW_PLUS_DESKTOP_EXTENSION_SOURCE_BUILD=0`、GitHubのみは `TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD=0` を明示して再起動すれば停止でき、保存済みschema2作品/source/正常成果物を保持する。結果が揃うまでPR/IssueはDraft/openとする。

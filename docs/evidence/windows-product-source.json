@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "status": "Windows runtime size and product native passed; ASAR path fix awaiting CI",
+  "status": "Windows runtime size and native passed; headless ASAR host configuration fix awaiting CI",
   "dateJST": "2026-11-30",
   "branch": "feat/extensions/windows-source-sandbox",
   "base": "feat/extensions/linux-source-sandbox",
@@ -70,8 +70,8 @@
     "skipped": 0
   },
   "windowsProductASAR": {
-    "status": "failed before native ASAR tests",
-    "reason": "ASAR API requires native path separators for nested archive entries"
+    "status": "metadata verified; headless backend host stopped before native ASAR tests",
+    "reason": "renderer auto-detection requires electron API in headless ASAR fixture"
   },
   "nsisEligible": false,
   "nsisStarted": false,
@@ -91,5 +91,12 @@
   "downloadBytes": 31997628,
   "additionalRuntimeDownloadBytes": 21751463,
   "compilerDownloadBytes": 10246165,
-  "payloadBytes": 89543593
+  "payloadBytes": 89543593,
+  "retryProductCI": {
+    "runId": 46375677836,
+    "headSHA": "6f61a1ece745125d940deb5fa4479f49e26cfbd1",
+    "conclusion": "failure",
+    "nativePassed": 7,
+    "unitAndUIPassed": 37
+  }
 }

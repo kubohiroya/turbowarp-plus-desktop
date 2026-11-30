@@ -38,7 +38,7 @@ if (process.platform === 'win32') {
     const {createStandardExtensionBuilder}=require(${JSON.stringify(path.join(moduleRoot, 'src-main/standard-extension-source-build'))});
     const builder=createStandardExtensionBuilder({...${JSON.stringify(options)},fetchTools:async()=>{downloads++;throw Error('Unexpected tool download')}});
     console.log(JSON.stringify({available:Boolean(builder),downloads}));
-  `], {env: {ELECTRON_RUN_AS_NODE: '1', TW_PLUS_DESKTOP_WINDOWS_OFFLINE_SOURCE_BUILD: '1'}, encoding: 'utf8', timeout: 5000, maxBuffer: 4096, windowsHide: true}));
+  `], {env: {ELECTRON_RUN_AS_NODE: '1', TW_PLUS_DESKTOP_RENDERER: '0', TW_PLUS_DESKTOP_WINDOWS_OFFLINE_SOURCE_BUILD: '1'}, encoding: 'utf8', timeout: 5000, maxBuffer: 4096, windowsHide: true}));
   assert.equal(factory.available, available, 'A runtime which cannot start within LPAC must not expose a source capability');
   assert.equal(factory.downloads, 0, 'Availability must not fetch the compiler');
   const evidence = {platform: process.platform, arch: process.arch, available, capabilityMatchesRuntime: true,
@@ -47,7 +47,7 @@ if (process.platform === 'win32') {
   await writeFile(path.join(output, 'native-availability.json'), JSON.stringify(evidence, null, 2) + '\n');
   console.log(JSON.stringify(evidence));
 }
-const environment = {...process.env, ELECTRON_RUN_AS_NODE: '1', TW_PLUS_SOURCE_BUILD_ELECTRON: executable,
+const environment = {...process.env, ELECTRON_RUN_AS_NODE: '1', TW_PLUS_DESKTOP_RENDERER: '0', TW_PLUS_SOURCE_BUILD_ELECTRON: executable,
   TW_PLUS_SOURCE_BUILD_REQUIRED: '1', TW_PLUS_SOURCE_BUILD_TEMPLATE: fixture,
   TW_PLUS_SOURCE_BUILD_EVIDENCE: path.join(output, 'native')};
 delete environment.NODE_TEST_CONTEXT;
