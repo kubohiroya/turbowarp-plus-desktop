@@ -6,7 +6,7 @@ on:
       verification:
         description: Verification scope
         type: choice
-        options: [full, native, d3, package]
+        options: [full, native, d3, package, windows-runtime, windows-product]
         default: full
       native_platform:
         description: Native source host
@@ -18,6 +18,10 @@ on:
         type: choice
         options: [linux, windows, all]
         default: all
+      windows_runtime_reuse:
+        description: Reuse the hash-pinned reduced small-ICU runtime from run 46370054889
+        type: boolean
+        default: false
   pull_request:
     paths:
       - '.github/workflows/development-artifacts.yml'
@@ -37,6 +41,92 @@ permissions:
   contents: read
 
 jobs:
+  windows-offline-runtime:
+    if: github.event_name == 'workflow_dispatch' && (inputs.verification == 'windows-runtime' || inputs.verification == 'windows-product')
+    name: Experimental offline Node / zero-capability Windows LPAC
+    runs-on: windows-2025
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      GIT_TERMINAL_PROMPT: '0'
+      TW_PLUS_SOURCE_BUILD_WITH_OFFLINE_RUNTIME: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          repository: nodejs/node
+          ref: ce7aaf1cee78b8cf0ce17364260535c418d3ed26
+          path: dist/offline-node-source
+          persist-credentials: false
+      - name: Patch only the reviewed offline Node sources
+        run: node scripts/patch-windows-offline-runtime.mjs dist/offline-node-source
+      - name: Build the fixed runtime with small ICU and without npm or inspector
+        if: ${{ !inputs.windows_runtime_reuse }}
+        shell: cmd
+        working-directory: dist/offline-node-source
+        env:
+          config_flags: --without-inspector --without-amaro --without-sqlite --without-node-snapshot
+        run: vcbuild.bat x64 vs2022 nonpm nocorepack small-icu no-cctest no-NODE-OPTIONS openssl-no-asm
+      - uses: actions/download-artifact@v4
+        if: inputs.windows_runtime_reuse
+        with:
+          name: desktop-windows-offline-runtime-prototype
+          run-id: 46370054889
+          github-token: ${{ github.token }}
+          path: dist/offline-runtime-reuse
+      - name: Prepare the console-free runtime image from the fixed reused build
+        if: inputs.windows_runtime_reuse
+        run: node scripts/prepare-windows-offline-image.mjs dist/offline-node-source/Release/node.exe --reuse-artifact dist/offline-runtime-reuse
+      - name: Prepare the console-free runtime image from this build
+        if: ${{ !inputs.windows_runtime_reuse }}
+        run: node scripts/prepare-windows-offline-image.mjs dist/offline-node-source/Release/node.exe
+      - run: npm run prepare:source-check
+      - uses: actions/checkout@v4
+        with:
+          repository: kubohiroya/turbowarp-extension-template
+          ref: 13ff059a303963e583ca1d7a7f06ca158d05ae71
+          path: source-template
+          persist-credentials: false
+      - name: Verify startup, all OS denial checks and the fixed compiler
+        env:
+          TW_PLUS_SOURCE_PRODUCT_TEMPLATE: ${{ github.workspace }}/source-template
+        run: node scripts/verify-windows-offline-runtime.mjs dist/offline-node-source/Release/node.exe
+      - name: Verify product IPC and runtime cache boundaries
+        if: inputs.verification == 'windows-product'
+        run: node --test test/standard-extension-tool-cache.test.js test/standard-extension-runtime.test.js test/windows-product-acceptance.test.mjs test/github-extension-source-jobs.test.js test/github-extension-source-install.test.js
+      - name: Verify the complete product source path and actual ASAR without creating NSIS
+        if: inputs.verification == 'windows-product'
+        env:
+          TW_PLUS_SOURCE_PRODUCT_TEMPLATE: ${{ github.workspace }}/source-template
+        run: node scripts/verify-windows-product-source.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-windows-offline-runtime-prototype
+          path: |
+            dist/native-source-evidence/
+            dist/offline-node-source/Release/node.exe
+            dist/offline-node-source/LICENSE
+            build/windows-offline-runtime.json
+            dist-standard-extension-tools/
+            dist-standard-extension-tool-assets/
+          if-no-files-found: error
+          retention-days: 14
   d3-fixture:
     if: github.event_name == 'workflow_dispatch' && inputs.verification == 'd3'
     uses: ./.github/workflows/d3.yml
@@ -86,7 +176,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   source-intel:
-    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package'
+    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package' && inputs.verification != 'windows-runtime' && inputs.verification != 'windows-product'
     name: Native source / macOS Intel
     runs-on: macos-15-intel
     timeout-minutes: 20
@@ -126,7 +216,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   source-capability:
-    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package'
+    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'package' && inputs.verification != 'windows-runtime' && inputs.verification != 'windows-product'
     name: Source capability / ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -141,14 +231,14 @@ jobs:
           node-version: 26
       - run: node --test test/source-build-capability.test.js
   package:
-    if: inputs.verification != 'native' && inputs.verification != 'd3'
+    if: inputs.verification != 'native' && inputs.verification != 'd3' && inputs.verification != 'windows-runtime' && inputs.verification != 'windows-product'
     name: ${{ matrix.os }} / ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.verification == 'package' && inputs.package_platform == 'linux' && '[{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]' || inputs.verification == 'package' && inputs.package_platform == 'windows' && '[{"os":"windows","runner":"ubuntu-24.04","arch":"x64","target":"nsis"}]' || inputs.verification == 'package' && '[{"os":"windows","runner":"ubuntu-24.04","arch":"x64","target":"nsis"},{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]' || '[{"os":"macos","runner":"macos-15","arch":"arm64","target":"dmg"},{"os":"windows","runner":"ubuntu-24.04","arch":"x64","target":"nsis"},{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]') }}
+        include: ${{ fromJSON(inputs.verification == 'package' && inputs.package_platform == 'linux' && '[{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]' || inputs.verification == 'package' && inputs.package_platform == 'windows' && '[{"os":"windows","runner":"windows-2025","arch":"x64","target":"nsis"}]' || inputs.verification == 'package' && '[{"os":"windows","runner":"windows-2025","arch":"x64","target":"nsis"},{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]' || '[{"os":"macos","runner":"macos-15","arch":"arm64","target":"dmg"},{"os":"windows","runner":"windows-2025","arch":"x64","target":"nsis"},{"os":"linux","runner":"ubuntu-24.04","arch":"x64","target":"AppImage"}]') }}
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       GIT_TERMINAL_PROMPT: '0'
@@ -167,6 +257,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: matrix.os == 'windows'
       - name: Read the Desktop Editor pin
         id: editor
         working-directory: desktop
@@ -195,7 +287,6 @@ jobs:
         run: npm ci --no-audit --no-fund --foreground-scripts --timing
         timeout-minutes: 12
       - uses: actions/checkout@v4
-        if: matrix.os != 'windows'
         with:
           repository: kubohiroya/turbowarp-extension-template
           ref: 13ff059a303963e583ca1d7a7f06ca158d05ae71
@@ -226,14 +317,6 @@ jobs:
           npm run fetch
           npm run webpack:prod
           npm run webpack:plus -- ../editor ../scratch-gui
-      - name: Install Wine for the NSIS uninstaller build
-        if: matrix.target == 'nsis'
-        run: |
-          # Avoid the slow regional EC2 mirror when installing Wine's large packages.
-          printf '%s\n' 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
-          sudo dpkg --add-architecture i386
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends wine wine64 wine32:i386 xvfb xauth
       - name: Package and verify the development artifact
         working-directory: desktop
         env:
@@ -241,12 +324,7 @@ jobs:
           ARCH: ${{ matrix.arch }}
           TW_PLUS_SOURCE_PRODUCT_TEMPLATE: ${{ github.workspace }}/source-template
         run: |
-          package=(node scripts/package-development.mjs "$TARGET" "$ARCH" ../editor/site/source.json)
-          if [[ "$TARGET" == "nsis" ]]; then
-            xvfb-run -a "${package[@]}"
-          else
-            "${package[@]}"
-          fi
+          node scripts/package-development.mjs "$TARGET" "$ARCH" ../editor/site/source.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

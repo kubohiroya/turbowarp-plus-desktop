@@ -264,6 +264,9 @@ test('the input and confirmation screen renders both locales without granting pe
   for (const locale of ['ja', 'en']) {
     const render = state => renderToStaticMarkup(React.createElement(module.exports.GitHubExtensionSourceDialog,
       {locale, state, connection, onClose() {}}));
+    const withRuntime = render({phase: 'idle', environment: {kind: 'on-demand', state: 'required',
+      payloadBytes: 100000000, toolDownloadBytes: 1048576, additionalRuntimeDownloadBytes: 2097152, cacheBytes: 0}});
+    assert.ok(withRuntime.includes('3.0 MiB'));
     const input = render({phase: 'idle', environment: {payloadBytes: 22000000, additionalRuntimeDownloadBytes: 0, cacheBytes: 0}});
     assert.ok(input.includes('owner/repo'));
     assert.ok(input.includes(locale === 'ja' ? '共有ビルドツール' : 'Shared build tools'));
@@ -299,4 +302,16 @@ test('the standard renderer builds the source controller without Plus-only packa
   });
   assert.equal(stats.hasErrors(), false, JSON.stringify(stats.toJson({all: false, errors: true}).errors));
   assert.ok([...stats.compilation.fileDependencies].includes(path.join(root, 'extension-source-metadata.js')));
+});
+
+test('the controller checks the combined runtime download and clears both counters after acquisition', async t => {
+  const info = {formatVersion: 1, kind: 'on-demand', state: 'required', payloadBytes: 100 * 1024 * 1024,
+    toolDownloadBytes: 32 * 1024 * 1024, additionalRuntimeDownloadBytes: 32 * 1024 * 1024, cacheBytes: 0, temporaryDiskBytes: 0};
+  const s = await setup(t, {environment: async () => info});
+  await s.connection.describe(); assert.equal(s.states.at(-1).phase, 'idle');
+  await s.connection.inspect('owner/repository');
+  assert.equal(s.states.at(-1).environment.toolDownloadBytes, 0);
+  assert.equal(s.states.at(-1).environment.additionalRuntimeDownloadBytes, 0);
+  const invalid = await setup(t, {environment: async () => ({...info, additionalRuntimeDownloadBytes: info.additionalRuntimeDownloadBytes + 1})});
+  await invalid.connection.describe(); assert.equal(invalid.states.at(-1).phase, 'error');
 });

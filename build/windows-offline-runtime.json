@@ -1,0 +1,46 @@
+{
+  "formatVersion": 1,
+  "recipe": "turbowarp-windows-offline-node-v1",
+  "status": "product integration candidate; Windows native size and acceptance pending",
+  "platform": "win32",
+  "arch": "x64",
+  "nodeVersion": "24.22.1",
+  "sourceCommit": "ce7aaf1cee78b8cf0ce17364260535c418d3ed26",
+  "buildConfiguration": {
+    "arguments": [
+      "x64",
+      "vs2022",
+      "nonpm",
+      "nocorepack",
+      "small-icu",
+      "no-cctest",
+      "no-NODE-OPTIONS",
+      "openssl-no-asm"
+    ],
+    "configureFlags": [
+      "--without-inspector",
+      "--without-amaro",
+      "--without-sqlite",
+      "--without-node-snapshot"
+    ]
+  },
+  "sourceFiles": {
+    "deps/uv/src/win/winsock.c": "f9621966b332d29926ac6471b0aa08ef4f46be0b58cde852155592dc4de88590",
+    "src/node.cc": "2965f4436e22e8d38baffc66d54e718d2ca6394993acd355830a98f5b6130bf3",
+    "deps/openssl/openssl/providers/implementations/rands/seeding/rand_win.c": "3735ea8b46a826522e9a99d9977a5d86f6f1ae61d90d091b297d403b60de4e6a"
+  },
+  "reusableBuild": {
+    "runId": 46370054889,
+    "headSHA": "3d17b9f666b3c6bc887f206a2780315428cec292",
+    "artifactName": "desktop-windows-offline-runtime-prototype",
+    "artifactId": 15355902463,
+    "runtimeBytes": 61900800,
+    "runtimeSHA256": "9dde6bd8b7c88f6d90f9646d30ad52ffaa1a9722375ad5196937d1b51a257f6b",
+    "preparedImage": true,
+    "originalImageSHA256": "57a35f860460034c64d5d7c3b266fb955446aca33823d64dff59355325fe7a3e"
+  },
+  "capabilities": [],
+  "hostRegistryAclMutation": false,
+  "unrestrictedFallback": false,
+  "distribution": "undecided until native denial, compiler, size and cache tests pass"
+}

@@ -309,3 +309,26 @@ test('on-demand capacity and cache deletion remain purpose-specific and deny act
   await invoke('cancel', prepared.job);
   await invoke('clear-tools'); assert.equal(clears, 2);
 });
+
+test('runtime acquisition survives snapshot preparation and is counted once across the product job', async t => {
+  const source = snapshot();
+  source.measurements = {...source.measurements, toolDownloadBytes: 1000, additionalRuntimeDownloadBytes: 2000};
+  const result = output(); result.measurements = {...result.measurements, toolDownloadBytes: 0, additionalRuntimeDownloadBytes: 0};
+  const {invoke} = setup(t, {resolveGitHubSnapshot: async () => source, buildResult: async () => result});
+  const prepared = await invoke('prepare', {repository});
+  const ready = await invoke('build', prepared.job);
+  assert.equal(ready.status, 'ready');
+  const actual = await invoke('result', prepared.job);
+  assert.equal(actual.measurements.toolDownloadBytes, 1000);
+  assert.equal(actual.measurements.additionalRuntimeDownloadBytes, 2000);
+  await invoke('cancel', prepared.job);
+});
+
+test('runtime and compiler download limits apply to their combined size', t => {
+  const info = {kind: 'on-demand', state: 'required', payloadBytes: 100 * 1024 * 1024,
+    toolDownloadBytes: 32 * 1024 * 1024, additionalRuntimeDownloadBytes: 32 * 1024 * 1024, cacheBytes: 0, temporaryDiskBytes: 0};
+  const {invoke} = setup(t, {environmentInfo: () => info, resolveGitHubSnapshot: async () => snapshot(), buildResult: async () => output()});
+  assert.equal(invoke('environment').additionalRuntimeDownloadBytes, 32 * 1024 * 1024);
+  info.additionalRuntimeDownloadBytes++;
+  assert.throws(() => invoke('environment'), unavailable);
+});

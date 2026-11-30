@@ -1,0 +1,365 @@
+{
+  "formatVersion": 1,
+  "platform": "win32",
+  "arch": "x64",
+  "status": "Windows product capability disabled; zero-capability offline runtime prototype passed (7/0/0); product integration and capacity pending",
+  "compiler": "official Zig 0.17.1 / x86_64-windows-gnu",
+  "productCompiler": "MSVC on windows-2025",
+  "sourceSHA256": "e97aeae54fa076b25b7f7f119d97e1c006530f8ecd6a5857d45c8a99619213e3",
+  "crossBinarySHA256": "3b30b0ab9d563788a8e2ccc7cca8a99c8a0398455996ba918e1c18f2e955dd70",
+  "nativePassed": false,
+  "networkCapabilities": [],
+  "unrestrictedFallback": false,
+  "profile": "one fixed application-owned profile; no per-job growth",
+  "parentDeath": "native supervisor plus JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE",
+  "initialNativeRun": {
+    "runId": 46225949617,
+    "jobId": 141230937249,
+    "cacheLeasePassed": false,
+    "workerStartupPassed": false,
+    "failure": "CreateProcessW ERROR_ENVVAR_NOT_FOUND (203)",
+    "correction": "Binary cache handshake; OS-required LOCALAPPDATA is removed by a fixed bootstrap before any compiler/worker import"
+  },
+  "latestNativeRun": {
+    "purpose": "Verify withdrawn capability remains unavailable; not Windows acceptance",
+    "runId": 46231465583,
+    "jobId": 141248006148,
+    "headSHA": "e6fe2ffcddf13ee1d8fc299955b389724d003546",
+    "available": false,
+    "capabilityMatchesRuntime": true,
+    "toolDownloads": 0,
+    "tests": {
+      "passed": 2,
+      "failed": 4,
+      "skipped": 0
+    },
+    "operations": {
+      "appContainer": 1,
+      "lpac": 1,
+      "onlyRegistryRead": 0,
+      "privateRead": 5,
+      "privateWrite": 5,
+      "persistentEnvironmentRead": 5
+    },
+    "actualCredentialValuesRead": false,
+    "failure": "WSAStartup 10107 without the rejected capability"
+  },
+  "availabilityProbe": "Starts the fixed actual Electron runtime in the same zero-capability LPAC; require exact READY LF before exposing the capability; never fetch the compiler",
+  "references": [
+    "https://github.com/libuv/libuv/blob/v1.52.1/src/win/core.c#L166-L208",
+    "https://github.com/libuv/libuv/blob/v1.52.1/src/win/winsock.c#L70-L123",
+    "https://chromium.googlesource.com/chromium/src/+/main/docs/design/sandbox.md"
+  ],
+  "nextDesignRequirement": "Keep LPAC0 and all denial tests. Integrate the verified fixed runtime into product-owned download/cache/identity/capacity handling, address its 64 MiB file-limit excess, then pass full product native acceptance before NSIS.",
+  "previousNativeRun": {
+    "runId": 46227599765,
+    "jobId": 141236041439,
+    "headSHA": "cfb7c5fa31af60cd62465fd9e1016a43f735ba05",
+    "tests": {
+      "passed": 2,
+      "failed": 3,
+      "skipped": 0
+    },
+    "cacheLeasePassed": true,
+    "processCreationPassed": true,
+    "workerStartupPassed": false,
+    "exitCode": 2147483651,
+    "stderr": "WSAStartup: (10107) A system call has failed.",
+    "diagnosisPending": false
+  },
+  "nativeAvailabilityRun": {
+    "runId": 46227848861,
+    "jobId": 141236817974,
+    "headSHA": "1a9e64291ad1646b11af5cbc598224621bf6b9c3",
+    "available": false,
+    "capabilityMatchesRuntime": true,
+    "toolDownloads": 0,
+    "status": 2147483651,
+    "stderr": "WSAStartup: (10107) A system call has failed."
+  },
+  "initialFullProductJob": {
+    "runId": 46224647243,
+    "jobId": 141226847318,
+    "conclusion": "cancelled",
+    "lastActiveStep": "Install locked Desktop dependencies",
+    "elapsedMinutes": 45,
+    "configuredTimeoutMinutes": 45,
+    "nsisAcceptanceReached": false
+  },
+  "proposedStartupPolicy": {
+    "status": "rejected after denial test failure; not adopted",
+    "capabilities": [
+      "registryRead"
+    ],
+    "networkCapabilities": [],
+    "comCapabilities": [],
+    "capabilityCaveat": "Resource ACLs determine the actual read/write reach; this is not a system-key-only or universally read-only grant",
+    "sourceSHA256": "86b0fc731252d214c4333787ae49f589b57c28119a3391d023b22dba21e3b2d2",
+    "newAcceptance": "Native LPAC/exact capability check plus denial of host private registry read/write and persistent environment read, with an unconfined positive oracle",
+    "unrestrictedFallback": false,
+    "hostRegistryAclMutation": false
+  },
+  "testedCandidate": {
+    "headSHA": "11d4c88fd8db4978da7a941d3c41cfde2b928f87",
+    "sourceSHA256": "ce9c71aa02291e6d2c67e4aeda4fcb3eb71a12a50628338805f5d0bcd2ae277e",
+    "runId": 46231083259,
+    "jobId": 141246799562,
+    "capabilities": [
+      "registryRead"
+    ],
+    "tests": {
+      "passed": 5,
+      "failed": 1,
+      "skipped": 0
+    },
+    "operations": {
+      "appContainer": 1,
+      "lpac": 1,
+      "onlyRegistryRead": 1,
+      "privateRead": 5,
+      "privateWrite": 5,
+      "persistentEnvironmentRead": 0
+    },
+    "positiveOracle": true,
+    "actualCredentialValuesRead": false,
+    "nsisGatePassed": false
+  },
+  "currentPolicy": {
+    "capabilities": [],
+    "sourceCapability": "unavailable if actual runtime cannot start in the same LPAC",
+    "rollbackVerification": {
+      "purpose": "Verify withdrawn capability remains unavailable; not Windows acceptance",
+      "runId": 46231465583,
+      "jobId": 141248006148,
+      "headSHA": "e6fe2ffcddf13ee1d8fc299955b389724d003546",
+      "available": false,
+      "capabilityMatchesRuntime": true,
+      "toolDownloads": 0,
+      "tests": {
+        "passed": 2,
+        "failed": 4,
+        "skipped": 0
+      },
+      "operations": {
+        "appContainer": 1,
+        "lpac": 1,
+        "onlyRegistryRead": 0,
+        "privateRead": 5,
+        "privateWrite": 5,
+        "persistentEnvironmentRead": 5
+      },
+      "actualCredentialValuesRead": false,
+      "failure": "WSAStartup 10107 without the rejected capability"
+    },
+    "hostRegistryAclModified": false,
+    "nsisStarted": false
+  },
+  "rollbackRun": {
+    "purpose": "Verify withdrawn capability remains unavailable; not Windows acceptance",
+    "runId": 46231465583,
+    "jobId": 141248006148,
+    "headSHA": "e6fe2ffcddf13ee1d8fc299955b389724d003546",
+    "available": false,
+    "capabilityMatchesRuntime": true,
+    "toolDownloads": 0,
+    "tests": {
+      "passed": 2,
+      "failed": 4,
+      "skipped": 0
+    },
+    "operations": {
+      "appContainer": 1,
+      "lpac": 1,
+      "onlyRegistryRead": 0,
+      "privateRead": 5,
+      "privateWrite": 5,
+      "persistentEnvironmentRead": 5
+    },
+    "actualCredentialValuesRead": false,
+    "failure": "WSAStartup 10107 without the rejected capability"
+  },
+  "offlineRuntimePrototype": {
+    "status": "passed on Windows x64; 7 passed, failed/skipped 0; product integration and capacity remain pending",
+    "recipeFile": "build/windows-offline-runtime.json",
+    "design": "docs/windows-offline-runtime.md",
+    "nodeVersion": "24.22.1",
+    "nodeSourceCommit": "ce7aaf1cee78b8cf0ce17364260535c418d3ed26",
+    "capabilities": [],
+    "productBuilderUsesPrototype": false,
+    "windowsRuntimeNativePassed": true,
+    "productCacheIntegrationVerified": false,
+    "nsisStarted": false,
+    "localValidation": {
+      "exactSourceAccepted": true,
+      "alteredSourceRejected": true,
+      "repeatedPatchRejected": true,
+      "windowsHelperCrossCompilePassed": true,
+      "windowsRegistryFixtureCrossCompilePassed": true,
+      "targetedUnits": {
+        "passed": 7,
+        "failed": 0,
+        "unselectedNativeTests": 2
+      },
+      "macosSharedNativeFirst": {
+        "passed": 4,
+        "failed": 1,
+        "skipped": 0,
+        "failure": "parent death case; root cause not determined"
+      },
+      "macosOwnerDiagnostics": {
+        "attempts": 5,
+        "passed": 5,
+        "failed": 0
+      },
+      "macosSharedNativeFinal": {
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "priorWithdrawalHelperSourceSHA256": "14a5134240f50ad4a929621411d3050f88cac5a188bbd2eb79f3208d92f51c50",
+    "priorWithdrawalResultsAreNotOfflineRuntimeAcceptance": true,
+    "firstNativeRun": {
+      "runId": 46321577423,
+      "jobId": 141530672192,
+      "headSHA": "740590f5f2bd97d1927ece6d932fcef5df5ee441",
+      "nodeBuildPassed": true,
+      "startupPassed": false,
+      "startupExitCode": 3221225794,
+      "startupNTStatus": "0xC0000142",
+      "runtimeBytes": 65544192,
+      "runtimeSHA256": "9cf46acd841a3387ebe16439f33fc8925af8cd8a224a1592aded6534f8eda917",
+      "denialTestsReached": false,
+      "nsisStarted": false,
+      "artifactId": 15335381507
+    },
+    "imagePreparation": {
+      "originalSubsystem": 3,
+      "subsystem": 2,
+      "changedOffsets": [
+        212
+      ],
+      "entryPointRVA": 39529984,
+      "codeAndDataUnchanged": true,
+      "signed": false,
+      "runtimeSHA256": "24c24c54407ce2c1e56d90ec4d990b06310624daf995b8c64d5b5a4a6ed9303b",
+      "repeatedConversionRejected": true,
+      "signedImageRejected": true,
+      "otherArchitectureRejected": true,
+      "windowsExecuted": false
+    },
+    "consoleFreeRun": {
+      "runId": 46324831151,
+      "jobId": 141541099595,
+      "headSHA": "fd3222b84486079f179d458d0a6855f72790c98c",
+      "startupExitCode": 134,
+      "failure": "ncrypto::CSPRNG(nullptr, 0)",
+      "denialTestsReached": false
+    },
+    "nativeEntropyRun": {
+      "runId": 46354314991,
+      "jobId": 141634739209,
+      "headSHA": "9443ea5e49e8611e51141d55d9eefc19585f5c8e",
+      "unconfined": {
+        "appContainer": 0,
+        "lpac": 0,
+        "capabilityCount": 0,
+        "bcryptStatus": 0,
+        "processPrngStatus": 0
+      },
+      "isolated": {
+        "appContainer": 1,
+        "lpac": 1,
+        "capabilityCount": 0,
+        "bcryptStatus": 0,
+        "processPrngStatus": 0
+      },
+      "startupExitCode": 134,
+      "denialTestsReached": false,
+      "nsisStarted": false
+    },
+    "entropySourceCorrection": {
+      "file": "deps/openssl/openssl/providers/implementations/rands/seeding/rand_win.c",
+      "windowsFloor": "0x0A00",
+      "provider": "existing OpenSSL BCryptGenRandom branch",
+      "nodeAndOpenSSLCsprngChecksPreserved": true,
+      "newBuildRequired": true,
+      "oldBinaryReuseAllowed": false
+    },
+    "bcryptBuildRun": {
+      "runId": 46354730876,
+      "jobId": 141636072999,
+      "headSHA": "a48e4a55c16303dfb1f8a005344cac1ce1ea280f",
+      "passed": 6,
+      "failed": 1,
+      "skipped": 0,
+      "startupPassed": true,
+      "boundariesPassed": true,
+      "runtimeEntropyPassed": true,
+      "registry": {
+        "appContainer": 1,
+        "lpac": 1,
+        "capabilityCount": 0,
+        "onlyRegistryRead": 0,
+        "privateRead": 5,
+        "privateWrite": 5,
+        "persistentEnvironmentRead": 5
+      },
+      "compilerFailure": "Unicode property regex unavailable in without-intl build",
+      "runtimeBytes": 65543680,
+      "runtimeSHA256": "226731f78fa10fb134040d9e80fe3768d2fdc18df297435312ebc5d572674eb8",
+      "productCacheIntegrationVerified": false,
+      "nsisStarted": false
+    },
+    "unicodeCorrection": {
+      "intl": "small-icu",
+      "preserveUnicodeInputContract": true,
+      "newBuildRequired": true,
+      "buildConfigurationBoundInEvidence": true
+    },
+    "smallIcuRun": {
+      "runId": 46358112732,
+      "jobId": 141646859845,
+      "headSHA": "fa27f421c9d923192f801d7ed558cb09af5ecd96",
+      "passed": 6,
+      "failed": 1,
+      "skipped": 0,
+      "startupPassed": true,
+      "boundariesPassed": true,
+      "runtimeEntropyPassed": true,
+      "compilerFailure": "Host ancestor package.json scope lookup denied",
+      "runtimeBytes": 73725440,
+      "runtimeSHA256": "a79a933bc35a911f9a36448f1bb0f540376d1a6226bfd0f308b5c2a0e30d8bd8",
+      "artifactId": 15349978467,
+      "fitsExistingSingleFileLimit": false,
+      "excessBytesOver64MiB": 6616576,
+      "productCacheIntegrationVerified": false,
+      "nsisStarted": false
+    },
+    "packageScopeCorrection": {
+      "platform": "win32",
+      "file": "package.json",
+      "owner": "fixed application compiler payload",
+      "hostAncestorReadAclAdded": false,
+      "includedInPayloadDescriptor": true
+    },
+    "latestSuccessfulNativeRun": {
+      "runId": 46361424229,
+      "jobId": 141657220365,
+      "headSHA": "1899245e866cf445c48509c7e299eaa308aee01a",
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0,
+      "evidence": "windows-offline-runtime.json",
+      "allFourGoldenOutputsMatch": true,
+      "capabilityCount": 0,
+      "privateRead": 5,
+      "privateWrite": 5,
+      "persistentEnvironmentRead": 5,
+      "fitsExistingSingleFileLimit": false,
+      "productCacheIntegrationVerified": false,
+      "nsisStarted": false
+    }
+  },
+  "productNativePassed": false
+}

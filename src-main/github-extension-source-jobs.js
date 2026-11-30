@@ -35,7 +35,7 @@ function snapshotIdentity (snapshot, repository, expectedCommit) {
   if (!Number.isSafeInteger(downloadBytes) || downloadBytes < 0 || downloadBytes > 16 * 1024 * 1024) throw unavailable();
   return {id, files, source: {kind: 'github', repository, commit: snapshot.source.commit},
     measurements: {downloadBytes, inputBytes, cacheBytes: 0, temporaryDiskBytes: 0,
-      ...Object.fromEntries(['toolDownloadBytes', 'cacheBytes', 'temporaryDiskBytes'].filter(name =>
+      ...Object.fromEntries(['toolDownloadBytes', 'additionalRuntimeDownloadBytes', 'cacheBytes', 'temporaryDiskBytes'].filter(name =>
         Number.isSafeInteger(snapshot.measurements?.[name]) && snapshot.measurements[name] >= 0 &&
         snapshot.measurements[name] <= 200 * 1024 * 1024).map(name => [name, snapshot.measurements[name]]))}};
 }
@@ -85,7 +85,7 @@ function installGitHubExtensionSourceJobs (ipc, webContents, {builder, enabled =
     if (info.kind !== undefined && info.kind !== 'on-demand') throw unavailable();
     if (info.kind === 'on-demand' && !['required', 'ready'].includes(info.state)) throw unavailable();
     if (info.kind === 'on-demand' && (!Number.isSafeInteger(info.toolDownloadBytes) || info.toolDownloadBytes < 0 ||
-        info.toolDownloadBytes > 64 * 1024 * 1024)) throw unavailable();
+        info.toolDownloadBytes + info.additionalRuntimeDownloadBytes > 64 * 1024 * 1024)) throw unavailable();
     return {formatVersion: 1, kind: info.kind ?? 'bundled', ...(info.state && {state: info.state}),
       ...(info.kind === 'on-demand' && {toolDownloadBytes: info.toolDownloadBytes}),
       ...Object.fromEntries(names.map(name => [name, info[name]]))};
@@ -152,6 +152,7 @@ function installGitHubExtensionSourceJobs (ipc, webContents, {builder, enabled =
           result.measurements[name] >= 0).map(name => [name, result.measurements[name]]));
         job.measurements = {...job.measurements, ...measured,
           toolDownloadBytes: (job.measurements.toolDownloadBytes ?? 0) + (measured.toolDownloadBytes ?? 0),
+          additionalRuntimeDownloadBytes: (job.measurements.additionalRuntimeDownloadBytes ?? 0) + (measured.additionalRuntimeDownloadBytes ?? 0),
           temporaryDiskBytes: Math.max(job.measurements.temporaryDiskBytes ?? 0, measured.temporaryDiskBytes ?? 0)};
         job.snapshot = null;
         job.status = 'ready';

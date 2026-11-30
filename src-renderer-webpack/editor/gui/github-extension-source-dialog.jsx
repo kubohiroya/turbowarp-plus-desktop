@@ -69,7 +69,7 @@ export function GitHubExtensionSourceDialog ({locale, state, connection, onClose
     <div className={`${reviewStyles.body} ${styles.developmentBody} ${styles.developmentFeedbackBody}`}>
       <p>{t.intro}</p>
       {state.environment && <p>{t.tools}: {formatBuildBytes(state.environment.payloadBytes)} · {t.download}: {
-        formatBuildBytes(state.environment.toolDownloadBytes ?? state.environment.additionalRuntimeDownloadBytes)} · {t.cache}: {formatBuildBytes(state.environment.cacheBytes)}
+        formatBuildBytes((state.environment.toolDownloadBytes ?? 0) + (state.environment.additionalRuntimeDownloadBytes ?? 0))} · {t.cache}: {formatBuildBytes(state.environment.cacheBytes)}
         {state.environment.kind === 'on-demand' && <><br />{t.temporary}: {formatBuildBytes(state.environment.temporaryDiskBytes)}</>}</p>}
       {state.environment?.kind === 'on-demand' && state.environment.cacheBytes > 0 && !candidate &&
         <button type="button" disabled={disabled} onClick={() => { void connection.clearTools(); }}>{t.clearTools}</button>}
@@ -98,7 +98,8 @@ export function GitHubExtensionSourceDialog ({locale, state, connection, onClose
             {['inputBytes', 'outputBytes', 'payloadBytes', 'toolDownloadBytes', 'elapsedMs'].filter(name => candidate.measurements[name] !== undefined).map(name =>
               <React.Fragment key={name}><dt>{({inputBytes: t.input, outputBytes: t.output, payloadBytes: t.shared,
                 toolDownloadBytes: t.download, elapsedMs: t.elapsed})[name]}</dt>
-                <dd>{name === 'elapsedMs' ? `${candidate.measurements[name]} ms` : formatBuildBytes(candidate.measurements[name])}</dd></React.Fragment>)}
+                <dd>{name === 'elapsedMs' ? `${candidate.measurements[name]} ms` : formatBuildBytes(candidate.measurements[name] +
+                  (name === 'toolDownloadBytes' ? candidate.measurements.additionalRuntimeDownloadBytes ?? 0 : 0))}</dd></React.Fragment>)}
           </dl></div>}
         </details>
       </ExtensionRow></ul>}

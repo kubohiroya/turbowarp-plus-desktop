@@ -16,7 +16,7 @@
 
 通常の公開拡張利用では取得しない。GitHubの「ソースを取得してビルド」、またはローカル開発フォルダのソースビルドの確認後に取得する。GitHub画面とローカル確認に、展開後の共有ツール・今回必要な取得量・取得/展開ファイルの容量上限を表示する。再試行は同じ操作から行い、取消・失敗では作品と前回の正常成果物を保持する。
 
-ElectronのNodeモードを再利用し、専用Nodeの追加取得は0 bytes。`additionalRuntimeDownloadBytes` はそのまま0とし、コンパイラーの取得は `toolDownloadBytes` に分ける。取得済みツールは複数拡張で共有する。GitHub画面の削除操作は共有ツールだけを消し、次のビルド時に固定版を再取得する。使用中は削除を拒否する。
+現在のmacOS/Linux製品経路はElectronのNodeモードを再利用し、専用Nodeの追加取得は0 bytes。`additionalRuntimeDownloadBytes` はそのまま0とし、コンパイラーの取得は `toolDownloadBytes` に分ける。取得済みツールは複数拡張で共有する。GitHub画面の削除操作は共有ツールだけを消し、次のビルド時に固定版を再取得する。使用中は削除を拒否する。
 
 アプリに同梱するのは固定descriptorと小さなnative helper。compiler本体をinstallerへ同梱しない。初版の配信先案はDesktop repositoryの `toolchains-v1` prerelease。asset名にplatform・architecture・archiveのSHA-256を含め、同じ名前の差替えを行わない。公開は別の明示承認後に行う。
 
@@ -40,7 +40,9 @@ macOSは既存sandbox-execを維持し、Rosetta用にApple提供の `libRosetta
 
 Linux候補はLandlock ABI 3以上、no_new_privs、seccompを要求する。compilerと固定Electron・必要なsystem libraryだけを読取り許可し、書込み・metadata変更・socket・process生成・外部signal・ptrace等を拒否する。未知の新しいsyscallは許可しない。専用Node、Docker、user namespaceを必須にしない。CPUと出力・wall time・RSSに上限を設け、親の死亡はPDEATHSIGで処理する。Landlockが制御しないstat等のmetadata照会はファイル内容の読取りと区別する。要件を満たさないkernelではcapabilityを出さない。
 
-Windows候補はネットワーク等のcapabilityを持たないLPACとJob Objectを使う。compilerと固定runtimeファイルだけにread/execute ACLを付け、子processを禁止する。継承handleはstdin/stdoutとNULだけ。suspendedで起動してjobへ所属させてから再開し、process数・commit memory・CPU・wall timeを制限する。helper終了・親死亡時はjob全体を終了する。固定の専用AppContainer profileを再利用し、ビルドごとにprofileを増やさない。LPACでElectronが起動できるかも実OS CIの受け入れ対象であり、通常tokenへ切り替えて通さない。
+Windows起動修正候補はnetwork/COM capabilityを持たないLPACとJob Objectで、registryRead 1個を検証したが、後述の否定テスト不成立により不採用とし能力を0個へ戻す。Windowsは未対応として扱う。compilerと固定runtimeファイルだけにread/execute ACLを付け、子processを禁止する。継承handleはstdin/stdout/stderrだけ。通常のstderrはNULへ捨て、信頼するテスト呼出しだけ最大4096 bytesを採取する。suspendedで起動してjobへ所属させてから再開し、process数・commit memory・CPU・wall timeを制限する。helper終了・親死亡時はjob全体を終了する。固定の専用AppContainer profileを再利用し、ビルドごとにprofileを増やさない。LPACでElectronが起動できるかも実OS CIの受け入れ対象であり、通常tokenへ切り替えて通さない。
+
+Windowsの起動APIが要求するOS由来のLOCALAPPDATAは、隔離process初期化の明示的blockにだけ含める。固定bootstrapがworker/依存のimport前に削除し、compilerと拒否canaryにその値が残らないことを環境検査で確認する。HOME・PATH・APPDATA・USERPROFILE・token・sourceの絶対pathは渡さない。起動失敗時に能力を追加するfallbackは置かない。Windows試作は固定Node 24.22.1を使うが、製品への必要時取得は未接続。単体64 MiB超過への対応と実runtime/容量表示の接続を含むDoDは[試作の説明](windows-offline-runtime.md)を参照。試作成功だけで製品能力を出さない。
 
 macOS/LinuxのRSS制限は観測後の終了であり、allocation時点の厳密なRAM上限ではない。Windowsはjobのcommit制限を別途使う。全環境で入力snapshot以外のproject path・home・token・親環境変数をworkerへ渡さない。
 
@@ -51,7 +53,7 @@ macOS/LinuxのRSS制限は観測後の終了であり、allocation時点の厳�
 | macOS arm64 | 実Electronのheadless native 5件、同梱runtimeの8件、新製品renderer/IPC/Loaderの保存再読込みが成功 | 配信asset/署名済み配布物の確認 |
 | macOS x64 | Rosettaの5件/既存8件に加え、物理Intel `macos-15-intel` の5件成功・skip 0 | 配信asset/署名済み配布物の確認 |
 | Linux x64 | 最終AppImage展開後のASAR/同梱Electronで5件成功・skip 0、4成果物hash一致 | 署名済み安定版・live配信 |
-| Windows x64 | helperクロスコンパイル成功 | native NSIS runtimeのLPAC起動・隔離・compile・容量測定 |
+| Windows x64 | [製品CI](windows-offline-runtime.md)で能力0 LPAC、必要時取得/cache/runtime照合、native7件・実ASAR7件成功、失敗/skip0、4成果物hash一致。runtime59.03 MiB、Windows専用flag既定OFF | 最終NSIS抽出検証、署名後hash、実renderer/Loader UI、公開CDN live配信 |
 
 macOSの5件は、kernel lockの競合/親死亡復旧、main死亡時のworker停止、範囲外read/write/chmod・signal・process・network・環境漏洩の拒否、timeout/取消/出力/RSS制限、必要時取得からlocal/GitHub snapshotのcompile・共有・削除後再取得を含む。取得経路は固定archiveを返すテストbrokerであり、公開CDNからのlive取得成功を意味しない。Template commitは `13ff059a303963e583ca1d7a7f06ca158d05ae71`。arm64/x64の全4成果物hashは一致し、既存の公開Toolchain/製品検証の値とも一致した。
 
@@ -99,3 +101,29 @@ AppImageは固定のextract操作、NSISはlock済みbuilderの7zipで展開し�
 切り戻しは検証script/CI設定のcommitをrevertする。source・作品・正常成果物に変更はなく、機能全体の停止は既存の明示0を用いる。配布物CIの完了前は最終配布物を検証済みにしない。
 
 Linuxの[最終AppImage CI 46229919188](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46229919188)はhead cb291a301126be13d2e524e0533035509e04894bで成功。生成済みAppImageを展開し、ASAR内のmain実装・renderer build-info・descriptor/helper hashと、実同梱Electronのnative 5件（fail/skip 0）を確認した。全4成果物hash、compiler未同梱、cache削除後の再取得も成功。AppImageは196,633,100 bytes、SHA256は79e438591645cdf1efd49b45f8bd489c4b02e876f6b6889a562185b60424ad62。[証跡](evidence/final-product-linux.json)と[開発用artifact](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46229919188/artifacts/15297414339)を保持する。署名済み安定版・CDN live取得・GUI操作の成功を意味しない。以降のこの結果追記はdocsのみで実行済みcodeを変更しない。
+
+Windowsの[限定CI 46227599765](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46227599765)は2件成功・3件失敗・skip 0。cache guardのbinary stdoutとCreateProcessWの環境前提は解消したが、固定Electron 43.8.4はworker import前のWSAStartupで10107を返して停止した。[libuvの初期化](https://github.com/libuv/libuv/blob/v1.52.1/src/win/core.c#L166-L208)は[Winsock初期化](https://github.com/libuv/libuv/blob/v1.52.1/src/win/winsock.c#L70-L123)を必須としている。これはNode初期化段階の失敗であり、compilerやproject scriptを実行できた証拠ではない。可否判定も同じLPAC内で固定runtimeを起動してREADYを確認する方式にし、不成立時は取得前に能力を拒否する。当該CIではregistry/network capability追加、通常token、OS設定の変更による回避は行っていない。Windows対応はblockedとして保持し、次の境界設計でも既存の範囲外データ・書込み・network・子process・資源制限canaryを受け入れ条件にする。
+
+最後の[Windows CI 46227848861](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46227848861)（実行head `1a9e64291ad1646b11af5cbc598224621bf6b9c3`）で、`available=false`・`capabilityMatchesRuntime=true`・`toolDownloads=0`を確認した。native本体は2件成功・3件失敗・skip 0で、Windows対応はblockedのまま。初回NSIS job 141226847318も依存install中のまま約45分でcancelled（workflow上限45分）となり、最終製品の受け入れには未到達。この結果追記はdocsのみの変更であり、実行済みcodeを変更しない。
+
+### Windows起動修正候補の追加境界検証
+
+WSAStartupの初期化を通す候補として、MicrosoftのDeriveCapabilitySidsFromNameで固定registryRead SIDを1個だけ解決し、LPACのtokenへ指定する。これはnetwork/COM capabilityではないが、名前だけでsystem keyのみ・read-onlyを保証しない。既存ACLが許す別のhost registry keyのread/writeに到達する可能性がある。host registryのACL自体は変更せず、通常tokenへの切替やnetwork/COM capability追加もしない。既存のstdin/stdout/stderrを使い、固定Electronが対応する--no-stdio-initでNULの再初期化を避ける。
+
+追加のnative C canaryはCIだけで一意のfake credential registry keyを作成し、未隔離のpositive oracleで存在とread/write可能性を確認する。同じ製品helperのLPAC下では、LPAC token・registryRead 1個だけを検査し、そのprivate keyのread/writeと実ユーザーのpersistent Environment keyのreadを拒否できることを要求する。値の実データや本物の資格情報は読み取らない。fake keyはafter処理で削除する。既存の範囲外file・network・子process・環境変数・親死亡・取消/資源制限・compile/cache受け入れも保持する。native 6件がfail/skip 0にならなければ最終NSISの検証へ進めず、Windowsを対応済みにしない。
+
+このcapability変更は個別承認後に実OSで検証し、否定テスト不成立のため不採用として撤回した。クロスコンパイルの成功だけをWindowsでの隔離成功とは扱わない。失敗時はcapability変更をrevertしてWindowsの能力を停止し、source/作品/正常成果物を保持する。
+
+参考: [MicrosoftのSID生成API](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-derivecapabilitysidsfromname)、[ChromiumのLPAC設計](https://chromium.googlesource.com/chromium/src/+/main/docs/design/sandbox.md)、[固定Electronのstdio初期化分岐](https://github.com/electron/electron/blob/v43.8.4/shell/app/node_main.cc#L189-L205)。
+
+承認後の[Windows CI 46229929238](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46229929238)では、registryRead 1個のLPACでNode起動と取得0の可否判定が成功した。native全体は2件成功・4件失敗・skip 0。ESM loaderがドライブ直下をrealpathで再走査してEPERMとなり、registry canaryもDLL初期化失敗で判定に未到達。root/祖先のACLを広げず、brokerが正規化しlinkを拒否した固定closureだけをpreserve-symlinks/mainで読む候補にする。C canaryは既に許可されるcompiler fixture内に配置する。いずれも追加capabilityやhost ACL変更は伴わず、同じ拒否テストを再実行する。最終NSISの開始条件は未成立。
+
+[Linux最終AppImage CI 46229919188](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46229919188)（head cb291a301126be13d2e524e0533035509e04894b）は生成ファイルの展開後、ASAR内実装と実同梱Electronで5件成功・fail/skip 0。Windowsの[再検証 46230132564](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46230132564)は4件成功・2件失敗で、親死亡時の停止と実compile/cache lifecycleは通った。通信canaryがOSの即時errorを返さずtimeoutになったため、未隔離の接続成功を先に確認し、隔離接続の到達0を上限時間付きで検査する。native registry fixtureはDLL初期化失敗で判定に未到達のため、CRT依存を除いて切り分ける候補として、同じregistry read/write拒否とLPAC tokenをWin32 APIだけで検査するentryへ変更する。拒否条件・権限は追加/緩和せず、全6件が通るまでNSISを開始しない。
+
+### registryRead候補の不採用とrollback
+
+[Windows CI 46231083259](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46231083259)（head 11d4c88fd8db4978da7a941d3c41cfde2b928f87）は5件成功・1件失敗・skip 0。Node起動、file/network/process/env拒否、親死亡、資源制限、実compile/cache再取得は通った。LPAC=1・registryReadだけ=1も確認でき、fake private keyのread/writeはERROR_ACCESS_DENIED（5）だったが、ホストのpersistent Environment keyをKEY_QUERY_VALUEで開く操作がERROR_SUCCESS（0）となった。実際の環境変数値や本物の資格情報は読み取っていない。
+
+これは採用条件の不成立であり、拒否テストを緩めずregistryReadをtokenから除去する。Windowsのfactoryは同じLPACで固定runtimeが起動できなければ取得前にnullを返す。候補の起動成功をWindows対応済みとは扱わない。全否定テストの成功条件を満たさないため最終NSISは開始しない。追加capability、通常token、host registry ACL変更へも進まない。Windowsの境界方式は未解決のためPR/Issueをopenで保持する。
+
+撤回後の[Windows CI 46231465583](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46231465583)（head e6fe2ffcddf13ee1d8fc299955b389724d003546）でavailable=false・capabilityMatchesRuntime=true・toolDownloads=0を確認した。LPAC=1、registryReadなしのtokenでprivate keyのread/writeとpersistent Environment keyのreadはいずれも拒否（5）に戻った。Node起動はWSAStartup 10107で停止するためWindows受け入れは未達で、全体の2成功・4失敗・skip 0を成功扱いしない。この最終結果追記はdocsのみで、撤回確認済みの実行codeを変更しない。

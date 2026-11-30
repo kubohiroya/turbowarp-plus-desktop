@@ -8,6 +8,7 @@ const {verifyPayload, verifyBuildReceipt} = require('./standard-extension-payloa
 const {createGitHubSourceFetch} = require('./github-source-fetch');
 const {createToolCache} = require('./standard-extension-tool-cache');
 const {acquireCacheLock, watchSourceWorker} = require('./standard-extension-cache-lock');
+const {validateRuntime, verifyRuntimeEnvironment} = require('./standard-extension-runtime');
 
 const MiB = 1024 * 1024;
 const maximumParallelBuilds = 2;
@@ -87,7 +88,7 @@ const policy = `(version 1)
     (subpath (param "FRAMEWORKS")) (literal (param "INFO"))
     (literal (param "RUNTIME")) (subpath (param "COMPILER")))))`;
 
-function runSourceWorker ({executable, appRoot, worker, helper, platform = process.platform}, request, signal,
+function runSourceWorker ({executable, appRoot, worker, helper, platform = process.platform, offlineRuntime = false}, request, signal,
   {timeoutMs = 15_000, outputLimit = 9 * MiB, residentLimit = 256 * MiB, sampleMs = 100, diagnostics} = {}) {
   if (signal.aborted) return Promise.reject(cancelled());
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000 ||
@@ -100,7 +101,7 @@ function runSourceWorker ({executable, appRoot, worker, helper, platform = proce
       '-D', `FRAMEWORKS=${appRoot}/Frameworks`, '-D', `INFO=${appRoot}/Info.plist`, '-D', `RUNTIME=${executable}`,
       '-D', `COMPILER=${path.dirname(worker)}`, '-p', policy,
       executable, '--max-old-space-size=128', worker
-    ]] : [helper, [executable, path.dirname(worker), worker,
+    ]] : [helper, [...(platform === 'win32' && offlineRuntime ? ['--offline-runtime'] : []), executable, path.dirname(worker), worker,
       ...(platform === 'win32' ? [String(process.pid), String(timeoutMs), String(residentLimit)] : [])]];
     if (!command[0]) return reject(failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE'));
     const child = spawn(command[0], command[1], {cwd: path.dirname(worker),
@@ -229,10 +230,11 @@ function validateDiagnostics (value) {
 }
 
 function createStandardExtensionBuilder ({isPackaged, executable = process.execPath, cacheDirectory, fetchTools,
-  resources = process.resourcesPath, platform = process.platform, mas = process.mas}) {
-  if (platform !== process.platform || !['darwin', 'linux'].includes(platform) || mas ||
+  resources = process.resourcesPath, platform = process.platform, mas = process.mas,
+  windowsOffline = platform === 'win32' && require('../config/feature-flags').windowsOfflineSourceBuild}) {
+  if (platform !== process.platform || !['darwin', 'win32', 'linux'].includes(platform) || mas ||
       (platform === 'darwin' && !existsSync('/usr/bin/sandbox-exec')) ||
-      (isPackaged && typeof resources !== 'string')) return null;
+      (isPackaged && typeof resources !== 'string') || (platform === 'win32' && !windowsOffline)) return null;
   const tools = isPackaged ? path.join(resources, 'standard-extension-tools', process.arch) :
     path.resolve(__dirname, '../dist-standard-extension-tools', process.arch);
   const payload = isPackaged ? path.join(resources, 'standard-extension-compiler', process.arch) :
@@ -242,12 +244,16 @@ function createStandardExtensionBuilder ({isPackaged, executable = process.execP
   let cache;
   let helper;
   let helperHash;
+  let policyProbe;
+  let policyProbeHash;
   let cacheLockHelper;
   let cacheLockHash;
   const checkHelper = () => {
     if (!helper) return;
     if (!lstatSync(helper).isFile() || lstatSync(helper).isSymbolicLink() ||
         createHash('sha256').update(readFileSync(helper)).digest('hex') !== helperHash) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
+    if (policyProbe && (!lstatSync(policyProbe).isFile() || lstatSync(policyProbe).isSymbolicLink() ||
+        createHash('sha256').update(readFileSync(policyProbe)).digest('hex') !== policyProbeHash)) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
   };
   try {
     executable = realpathSync(executable);
@@ -258,8 +264,17 @@ function createStandardExtensionBuilder ({isPackaged, executable = process.execP
       if (sandbox.formatVersion !== 1 || sandbox.file !== (platform === 'win32' ? 'source-sandbox.exe' : 'source-sandbox') ||
           !/^[a-f0-9]{64}$/u.test(sandbox.sha256)) return null;
       helper = path.join(tools, sandbox.file); helperHash = sandbox.sha256;
+      if (platform === 'win32') {
+        if (sandbox.probeFile !== 'source-runtime-probe.exe' || !/^[a-f0-9]{64}$/u.test(sandbox.probeSHA256)) return null;
+        policyProbe = path.join(tools, sandbox.probeFile); policyProbeHash = sandbox.probeSHA256;
+        if (!validateRuntime(JSON.parse(readFileSync(path.join(tools, 'descriptor.json'))).lock)) return null;
+      }
       checkHelper();
-      execFileSync(helper, ['--probe'], {env: {}, timeout: 3000, stdio: 'ignore', windowsHide: true});
+      if (platform === 'win32') {
+        const ready = execFileSync(helper, ['--probe', policyProbe],
+          {env: {}, timeout: 3000, maxBuffer: 64, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true});
+        if (!ready.equals(Buffer.from('READY\n'))) return null;
+      } else execFileSync(helper, ['--probe'], {env: {}, timeout: 3000, stdio: 'ignore', windowsHide: true});
     }
     if (existsSync(path.join(tools, 'descriptor.json'))) {
       const cacheLock = JSON.parse(readFileSync(path.join(tools, 'cache-lock.json')));
@@ -320,9 +335,18 @@ function createStandardExtensionBuilder ({isPackaged, executable = process.execP
       try {
         return await use(signal, async ({payload, lock: currentLock, acquisition}) => {
         checkHelper();
+        const runtime = validateRuntime(currentLock);
+        const workerExecutable = runtime ? path.join(payload, runtime.file) : executable;
+        if (runtime) {
+          // The cache lock and full payload hashes are held/checked before this actual runtime probe.
+          const ready = execFileSync(helper, ['--offline-runtime', '--probe', workerExecutable],
+            {env: {}, timeout: 3000, maxBuffer: 64, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true});
+          if (!ready.equals(Buffer.from('READY\n'))) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
+        }
         const request = JSON.stringify(Array.from(snapshot.files, ([name, data]) => [name, data.toString('base64')]));
-        const result = await runSourceWorker({executable, appRoot, worker: path.join(payload, 'worker.mjs'), helper, platform}, request, signal);
-        if (result.environment?.electron !== currentLock.electronVersion || result.environment?.platform !== platform || result.environment?.arch !== process.arch) throw failure('LOCAL_EXTENSION_SOURCE_UNAVAILABLE');
+        const result = await runSourceWorker({executable: workerExecutable, appRoot, worker: path.join(payload, 'worker.mjs'),
+          helper, platform, offlineRuntime: Boolean(runtime)}, request, signal);
+        verifyRuntimeEnvironment(result.environment, currentLock);
         const receipt = verifyBuildReceipt(result.receipt, result.files, snapshot, currentLock);
         return {...result, receipt, measurements: {...result.measurements,
           inputBytes: [...snapshot.files.values()].reduce((sum, data) => sum + data.length, 0),

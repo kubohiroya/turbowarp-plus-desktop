@@ -1,11 +1,12 @@
 const {createHash, randomUUID} = require('node:crypto');
-const {createReadStream, readFileSync, realpathSync} = require('node:fs');
+const {createReadStream, createWriteStream, readFileSync, realpathSync} = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {Readable, Transform} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
 const {createGunzip, createGzip} = require('node:zlib');
 const {verifyPayload} = require('./standard-extension-payload');
+const {validateRuntime} = require('./standard-extension-runtime');
 
 const MiB = 1024 * 1024;
 const magic = Buffer.from('TWCP1\n');
@@ -44,6 +45,9 @@ function validateDescriptor (descriptor, platform = process.platform, arch = pro
     bytes += file.size;
   }
   if (bytes !== lock.bytes || !names.has('worker.mjs')) throw unavailable();
+  const runtime = validateRuntime(lock);
+  if (runtime ? !Number.isSafeInteger(download.runtimeBytes) || download.runtimeBytes < 1 || download.runtimeBytes >= download.bytes :
+    download.runtimeBytes !== undefined && download.runtimeBytes !== 0) throw unavailable();
   return JSON.parse(JSON.stringify(descriptor));
 }
 
@@ -51,15 +55,29 @@ function validateDescriptor (descriptor, platform = process.platform, arch = pro
 async function writeToolArchive (root, output) {
   const lock = JSON.parse(await fs.readFile(path.join(root, 'compiler-lock.json'), 'utf8'));
   verifyPayload(root, lock.arch, lock.platform);
-  async function *contents () {
-    yield magic;
-    for (const file of lock.files) yield *createReadStream(path.join(root, file.file));
-  }
   const file = await fs.open(output, 'wx', 0o600);
-  try { await pipeline(Readable.from(contents()), createGzip({level: 9}), file.createWriteStream()); }
-  finally { await file.close(); }
+  await file.close();
+  // Independent gzip members preserve the TWCP1 byte stream while attributing
+  // the exact compressed runtime bytes without double-counting the compiler.
+  const groups = [];
+  for (const item of lock.files) {
+    const runtime = Boolean(lock.runtime && item.file.startsWith('runtime/'));
+    if (groups.at(-1)?.runtime !== runtime) groups.push({runtime, files: []});
+    groups.at(-1).files.push(item);
+  }
+  let runtimeBytes = 0, before = 0;
+  for (const [index, group] of groups.entries()) {
+    async function *contents () {
+      if (index === 0) yield magic;
+      for (const item of group.files) yield *createReadStream(path.join(root, item.file));
+    }
+    await pipeline(Readable.from(contents()), createGzip({level: 9}), createWriteStream(output, {flags: 'a', mode: 0o600}));
+    const size = (await fs.stat(output)).size;
+    if (group.runtime) runtimeBytes += size - before;
+    before = size;
+  }
   const data = await fs.readFile(output);
-  return {bytes: data.length, sha256: sha256(data)};
+  return {bytes: data.length, sha256: sha256(data), ...(lock.runtime && {runtimeBytes})};
 }
 
 async function extractToolArchive (archive, staging, descriptor, signal) {
@@ -179,7 +197,8 @@ function createToolCache ({descriptor, directory, platform = process.platform, a
       let cached = false;
       try { cached = Boolean(valid()); } catch { /* A damaged cache is replaced on the next explicit build. */ }
       return {kind: 'on-demand', state: cached ? 'ready' : 'required', payloadBytes: descriptor.lock.bytes,
-        additionalRuntimeDownloadBytes: 0, toolDownloadBytes: cached ? 0 : descriptor.download.bytes,
+        additionalRuntimeDownloadBytes: cached ? 0 : descriptor.download.runtimeBytes ?? 0,
+        toolDownloadBytes: cached ? 0 : descriptor.download.bytes - (descriptor.download.runtimeBytes ?? 0),
         cacheBytes: cached ? installedBytes : 0, temporaryDiskBytes: installedBytes + descriptor.download.bytes};
     },
     async use (signal, operation) {
@@ -208,7 +227,9 @@ function createToolCache ({descriptor, directory, platform = process.platform, a
           }
         }
         signal.throwIfAborted();
-        return operation({payload: await fs.realpath(payload), lock: valid(), acquisition: {toolDownloadBytes: downloadBytes,
+        const runtimeBytes = downloadBytes ? descriptor.download.runtimeBytes ?? 0 : 0;
+        return operation({payload: await fs.realpath(payload), lock: valid(), acquisition: {
+          toolDownloadBytes: downloadBytes - runtimeBytes, additionalRuntimeDownloadBytes: runtimeBytes,
           cacheBytes: installedBytes, temporaryDiskBytes}});
       });
     },
