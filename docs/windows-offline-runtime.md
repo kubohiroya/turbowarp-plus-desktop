@@ -8,16 +8,17 @@
 
 候補はWindowsのcompiler worker専用Node 24.22.1を固定ソースからビルドする方式。現在のElectron内蔵Nodeと同じ版で、24/26の汎用テストmatrixを追加する目的ではない。通常のDesktop/rendererは変更しない。
 
-GitHub上で署名確認済みのtag v24.22.1が指すcommit `ce7aaf1cee78b8cf0ce17364260535c418d3ed26` を固定し、2ファイルだけ変更する。
+GitHub上で署名確認済みのtag v24.22.1が指すcommit `ce7aaf1cee78b8cf0ce17364260535c418d3ed26` を固定し、次の3ファイルだけ変更する。
 
 1. `deps/uv/src/win/winsock.c`: IPアドレス定数の初期化を残し、WSAStartupとnetwork provider検出を呼ばない。
 2. `src/node.cc`: standalone Nodeの初期化に既存の `kNoStdioInitialization` を指定し、brokerから継承した標準handleを使う。
+3. OpenSSLの `rand_win.c`: Node 24と同じWindows 10の最低条件をheader読込み前に明示し、既存のBCryptGenRandom entropy経路を選ぶ。OpenSSL DRBGとNodeのCSPRNG/seedのfatal checkは保持する。
 
 全変更対象のSHA-256を先に照合し、異なるソースと二重patchは書換え前に拒否する。CLIはcheckout全体のcleanとHEADも確認する。標準buildに `nonpm nocorepack without-intl no-cctest no-NODE-OPTIONS openssl-no-asm` と `--without-inspector` を指定し、LICENSEをartifactに含める。
 
 初回実OSではNode buildに成功したが、console imageの起動が `0xC0000142` で終了した。CRTなしprobeと同じくOSのconsole初期化を避けるため、署名されていない試作exeの[PE Subsystem](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)だけをCONSOLE(3)からWINDOWS(2)にする。entry pointと全code/dataを維持し、実Nodeでは変更offsetが212の1byteだけであることも照合した。Nodeがwindow UIを作る方式ではない。未知の形式・署名済みexe・二重変換を拒否する。
 
-同じNodeのソース/patchに対するharness再検証では、初回run `46321577423` の固定artifactを再利用できる。版/2ファイルのpatch証拠・65,544,192 bytes・SHA-256 `9cf46acd841a3387ebe16439f33fc8925af8cd8a224a1592aded6534f8eda917` を照合し、別runtimeを受け入れない。変換後は `24c24c54407ce2c1e56d90ec4d990b06310624daf995b8c64d5b5a4a6ed9303b`。CIのactions権限はartifact取得のreadだけで、workerのOS能力は0のまま。Node全体を再buildした成功とは区別する。
+同じNodeのソース/patchに対するharness再検証では、初回run `46321577423` の固定artifactを再利用できる。版/2ファイルのpatch証拠・65,544,192 bytes・SHA-256 `9cf46acd841a3387ebe16439f33fc8925af8cd8a224a1592aded6534f8eda917` を照合し、別runtimeを受け入れない。変換後は `24c24c54407ce2c1e56d90ec4d990b06310624daf995b8c64d5b5a4a6ed9303b`。CIのactions権限はartifact取得のreadだけで、workerのOS能力は0のまま。Node全体を再buildした成功とは区別する。OpenSSLの第3ソースを変更した後は、旧artifactのsource/patch証拠が不一致となるため再利用を拒否し、新buildを要求する。
 
 この変更自体をセキュリティ境界にはしない。開始時から能力0のLPAC、network/COM能力なし、compiler/runtimeのread/execute ACL、標準handle3個のみ、子process禁止、1 processのJob、wall/CPU/commit memory制限、親死亡時停止を維持する。通常token、起動後のtoken降格、host registry ACLの変更、API hook、registry仮想化へ切り替えない。
 
@@ -27,7 +28,7 @@ GitHub上で署名確認済みのtag v24.22.1が指すcommit `ce7aaf1cee78b8cf0c
 
 手動workflowの `verification=windows-runtime` だけで試作をビルドする。このscopeでは既存のpackage jobを明示的に除外する。NSISの生成・実行・公開stepはない。runtimeはCI artifactにだけ保存し、npm/Releaseへ公開しない。
 
-テスト制御にはRunAsNode fuseを確認したElectronを使い、隔離workerだけを試作Nodeにする。既存の境界4件、compiler1件、native registry/token1件で、6成功・失敗0・skip0を要求する。
+テスト制御にはRunAsNode fuseを確認したElectronを使い、隔離workerだけを試作Nodeにする。既存の境界4件、compiler1件、native registry/token1件、実runtimeの暗号乱数生成1件で、7成功・失敗0・skip0を要求する。
 
 | 検査 | 合格条件 |
 | --- | --- |
@@ -35,6 +36,7 @@ GitHub上で署名確認済みのtag v24.22.1が指すcommit `ce7aaf1cee78b8cf0c
 | kernel lock | 競合拒否と親死亡後の同じlock再取得 |
 | 親死亡 | JavaScript owner終了後にworkerが残らない |
 | 境界/予算 | 外部read/write/chmod・signal・子process・通信・環境漏洩を拒否。取消・timeout・出力・memory制限も有効 |
+| 暗号乱数 | 隔離内外でsystem BCryptGenRandomが成功。実runtimeのcrypto.randomBytesも成功し、生成値は返さない |
 | compiler | 固定Template `13ff059a303963e583ca1d7a7f06ca158d05ae71` の既存4成果物/全SHA-256が一致。Node 24.22.1かつElectron欄なしを実情報で照合 |
 | native token/registry | AppContainer/LPACが1、capabilityCountが0。private keyのread/writeとhost persistent Environment keyのreadを拒否。隔離外の正の対照を要求し、実資格情報の値は読まない |
 
@@ -42,9 +44,9 @@ GitHub上で署名確認済みのtag v24.22.1が指すcommit `ce7aaf1cee78b8cf0c
 
 ## 製品接続と最終NSISのDoD
 
-試作6件の成功だけではNSISへ進まない。次をすべて満たす。
+試作7件の成功だけではNSISへ進まない。次をすべて満たす。
 
-- [ ] Windows実OSで試作6件が成功し、失敗/skip0。
+- [ ] Windows実OSで試作7件が成功し、失敗/skip0。
 - [ ] runtimeの実PE/SHA-256/byte数と固定ソース・patch・build条件を記録。
 - [ ] Windows専用runtimeを必要時取得へ接続し、app所有descriptorで版・runtime hash・取得/展開容量・license・recipeを固定。単体64 MiB/圧縮64 MiB/展開128 MiBの既存上限を実測で確認し、超過を無視しない。
 - [ ] 通常拡張は取得0、source build確認後だけ取得。共有cache、取消/破損/失敗時の作品・正常成果物保持、削除後の再取得が成功。
@@ -70,3 +72,5 @@ runtimeは必要時取得とし、installerへ同梱する予定はない。Node
 ## rollback
 
 試作失敗時は能力0/Windows未対応/取得0を維持し、能力付与で回避しない。実験scopeを選ばず、必要なら試作差分をrevertする。将来の製品接続時も `TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD=0` を明示して再起動すればsource buildを停止でき、保存済みschema2作品・source・正常成果物を保持する。結果が揃うまでPR/IssueはDraft/openとする。
+
+- done: [RNG診断CI 46354314991](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46354314991)で、隔離内外のBCryptGenRandom/ProcessPrngがともにstatus 0。LPAC=1、capabilityCount=0を確認。旧Nodeは引き続きCSPRNG assertで停止し、否定テストには未到達。固定binaryのimport tableにはbcrypt.dllがなく、OpenSSLのcompile-time経路を既存のBCryptへ固定する候補を準備。新ソースは3ファイル、実crypto.randomBytes検査も追加する。

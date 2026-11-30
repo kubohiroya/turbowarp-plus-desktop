@@ -179,7 +179,7 @@
     "failure": "WSAStartup 10107 without the rejected capability"
   },
   "offlineRuntimePrototype": {
-    "status": "Windows Node build passed; console image failed at startup; console-free image retry pending",
+    "status": "Zero-capability native system RNG probes passed; new source build with existing OpenSSL BCrypt path pending",
     "recipeFile": "build/windows-offline-runtime.json",
     "design": "docs/windows-offline-runtime.md",
     "nodeVersion": "24.22.1",
@@ -247,6 +247,44 @@
       "signedImageRejected": true,
       "otherArchitectureRejected": true,
       "windowsExecuted": false
+    },
+    "consoleFreeRun": {
+      "runId": 46324831151,
+      "jobId": 141541099595,
+      "headSHA": "fd3222b84486079f179d458d0a6855f72790c98c",
+      "startupExitCode": 134,
+      "failure": "ncrypto::CSPRNG(nullptr, 0)",
+      "denialTestsReached": false
+    },
+    "nativeEntropyRun": {
+      "runId": 46354314991,
+      "jobId": 141634739209,
+      "headSHA": "9443ea5e49e8611e51141d55d9eefc19585f5c8e",
+      "unconfined": {
+        "appContainer": 0,
+        "lpac": 0,
+        "capabilityCount": 0,
+        "bcryptStatus": 0,
+        "processPrngStatus": 0
+      },
+      "isolated": {
+        "appContainer": 1,
+        "lpac": 1,
+        "capabilityCount": 0,
+        "bcryptStatus": 0,
+        "processPrngStatus": 0
+      },
+      "startupExitCode": 134,
+      "denialTestsReached": false,
+      "nsisStarted": false
+    },
+    "entropySourceCorrection": {
+      "file": "deps/openssl/openssl/providers/implementations/rands/seeding/rand_win.c",
+      "windowsFloor": "0x0A00",
+      "provider": "existing OpenSSL BCryptGenRandom branch",
+      "nodeAndOpenSSLCsprngChecksPreserved": true,
+      "newBuildRequired": true,
+      "oldBinaryReuseAllowed": false
     }
   }
 }

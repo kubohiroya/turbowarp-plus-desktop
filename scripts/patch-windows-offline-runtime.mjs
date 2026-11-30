@@ -38,6 +38,16 @@ export function planOfflineRuntimePatch (originals) {
       'InitializeOncePerProcessInternal(\n          std::vector<std::string>(argv, argv + argc),\n' +
       '          ProcessInitializationFlags::kNoStdioInitialization)'))
   };
+  // Node 24 already requires Windows 10. Set the same floor before OpenSSL's
+  // headers select their existing BCryptGenRandom entropy path. Keep its DRBG,
+  // RAND status checks and Node's fatal CSPRNG checks intact.
+  const entropyFile = 'deps/openssl/openssl/providers/implementations/rands/seeding/rand_win.c';
+  const entropy = originals[entropyFile].toString();
+  const include = '#include "internal/cryptlib.h"';
+  assert.equal(entropy.split(include).length, 2);
+  patched[entropyFile] = Buffer.from(entropy.replace(include,
+    '#if defined(_WIN32_WINNT) && _WIN32_WINNT < 0x0A00\n#undef _WIN32_WINNT\n#endif\n' +
+    '#ifndef _WIN32_WINNT\n#define _WIN32_WINNT 0x0A00\n#endif\n\n' + include));
   return {patched, evidence: {recipe: recipe.recipe, nodeVersion: recipe.nodeVersion, sourceCommit: recipe.sourceCommit,
     sourceFiles: recipe.sourceFiles, patchedFiles: Object.fromEntries(Object.entries(patched).map(([file, bytes]) => [file, sha256(bytes)])),
     capabilities: [], hostRegistryAclMutation: false, unrestrictedFallback: false}};

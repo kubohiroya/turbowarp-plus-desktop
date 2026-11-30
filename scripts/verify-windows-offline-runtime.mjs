@@ -46,6 +46,7 @@ await writeFile(path.join(output, 'windows-offline-entropy.json'), JSON.stringif
 console.log(JSON.stringify({entropyDiagnostic: entropy}));
 assert.equal(entropy.unconfined.appContainer, 0); assert.equal(entropy.isolated.appContainer, 1);
 assert.equal(entropy.isolated.lpac, 1); assert.equal(entropy.isolated.capabilityCount, 0);
+assert.equal(entropy.unconfined.bcryptStatus, 0); assert.equal(entropy.isolated.bcryptStatus, 0);
 const probe = spawnSync(helper, ['--offline-runtime', '--probe', runtime],
   {env: {}, timeout: 5000, maxBuffer: 4096, windowsHide: true});
 await writeFile(path.join(output, 'windows-offline-startup.json'), JSON.stringify({
@@ -87,7 +88,7 @@ await writeFile(path.join(output, 'windows-offline-summary.json'), JSON.stringif
   productCacheIntegrationVerified: false, finalDistributionVerified: false, nsisEligible: false
 }, null, 2) + '\n');
 assert.ifError(acceptance.error); assert.equal(acceptance.status, 0, 'The offline runtime denial/compiler experiment failed');
-assert.equal(summary.passed, 6); assert.equal(summary.failed, 0); assert.equal(summary.skipped, 0);
+assert.equal(summary.passed, 7); assert.equal(summary.failed, 0); assert.equal(summary.skipped, 0);
 const registry = JSON.parse(await readFile(path.join(output, 'windows-offline-registry.json'), 'utf8'));
 assert.equal(registry.operations.appContainer, 1); assert.equal(registry.operations.lpac, 1);
 assert.equal(registry.operations.capabilityCount, 0);

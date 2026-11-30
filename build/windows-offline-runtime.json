@@ -8,7 +8,8 @@
   "sourceCommit": "ce7aaf1cee78b8cf0ce17364260535c418d3ed26",
   "sourceFiles": {
     "deps/uv/src/win/winsock.c": "f9621966b332d29926ac6471b0aa08ef4f46be0b58cde852155592dc4de88590",
-    "src/node.cc": "2965f4436e22e8d38baffc66d54e718d2ca6394993acd355830a98f5b6130bf3"
+    "src/node.cc": "2965f4436e22e8d38baffc66d54e718d2ca6394993acd355830a98f5b6130bf3",
+    "deps/openssl/openssl/providers/implementations/rands/seeding/rand_win.c": "3735ea8b46a826522e9a99d9977a5d86f6f1ae61d90d091b297d403b60de4e6a"
   },
   "reusableBuild": {
     "runId": 46321577423,
