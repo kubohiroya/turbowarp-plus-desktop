@@ -2,7 +2,7 @@
 
 対象は [Desktop #67](https://github.com/kubohiroya/turbowarp-plus-desktop/issues/67) と [Toolchain #103](https://github.com/kubohiroya/sb3-toolchain/issues/103)。ブランチ `feat/extensions/windows-source-sandbox`、[PR #99](https://github.com/kubohiroya/turbowarp-plus-desktop/pull/99)、base `feat/extensions/linux-source-sandbox`。依存順は #97 → #98 → #99。
 
-[試作CI 46361424229](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46361424229)はhead `1899245e866cf445c48509c7e299eaa308aee01a` で7成功・失敗0・skip0。能力0のLPACで起動、実compile、全4成果物hash、OS拒否、予算、親死亡、暗号乱数を確認した。**これは従来の試作結果であり、以下の容量削減・製品接続候補の成功証拠ではない。Windowsの新build/製品受け入れは未実施、既定OFF、最終NSISは未開始。**
+[製品CI 46376185646](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46376185646)はcode head `4346f846f4ec0069c5fb6fa05a83ba40b166907c` で成功。**runtime61,900,800 bytes（59.03 MiB）、製品native7件・実ASAR7件・unit/UI37件がすべて失敗/skip0**。能力0 LPACで必要時取得、共有cache/改変拒否/削除後再取得、実Node照合、全否定テスト、4成果物hash一致を確認した。Windows専用flagは既定OFFで、最終NSISは未開始。rendererはbuild-info fixture、取得は固定archive broker fixtureであり、可視製品UIや公開CDNの受け入れとは区別する。詳細は[製品証拠](evidence/windows-product-source.json)。
 
 ## 方式と境界
 
@@ -22,7 +22,7 @@ Windows compiler内にはapp所有のpackage.jsonを固定してlock/descriptor�
 
 この変更自体をセキュリティ境界にしない。開始時から能力0のLPAC、network/COM能力なし、compiler/runtimeのread/execute ACL、継承handle3個、子process禁止、1 processのJob、wall/CPU/commit memory制限、親死亡停止を維持する。通常token、起動後の降格、host registry ACL変更、API hook、registry仮想化へのfallbackはない。renderer/IPCへ実行pathや引数の指定を追加しない。
 
-## 検証と固定artifact
+## 従来試作の検証と固定artifact
 
 手動scope `verification=windows-runtime` は試作、`verification=windows-product` は試作に加えて製品のcache/builder/ASAR経路を検証し、いずれもpackage jobを明示的に除外する。NSIS生成/実行、Release/npm公開のstepはない。テスト制御はRunAsNode fuse確認済みElectron、隔離workerは固定Nodeを使う。
 
@@ -42,24 +42,24 @@ Node buildはrun `46358112732`/head `fa27f421c9d923192f801d7ed558cb09af5ecd96` �
 
 ## 容量と製品接続のDoD
 
-従来の試作runtimeは **73,725,440 bytes（約70.31 MiB）**。現行の単体64 MiB上限を **6,616,576 bytes超える**。上限を緩める変更や、超過を無視した製品接続はしていない。CI ZIP容量26,604,927 bytesを、そのまま製品の追加取得量として表示しない。
+従来の試作runtime73,725,440 bytes（約70.31 MiB）から61,900,800 bytes（59.03 MiB）へ削減し、単体64 MiBより5,208,064 bytes小さくした。成功CIの圧縮量は31,997,725 bytes（runtime21,751,560 + compiler10,246,165）、payload89,543,983 bytes。単体64 MiB・圧縮64 MiB・展開128 MiBの上限は変更しない。CI ZIP容量を製品の取得量として表示せず、descriptorの実圧縮量を使う。
 
 試作成功だけではNSISへ進まない。
 
 - [x] Windows x64試作7件成功、失敗/skip0、4成果物hash一致。
 - [x] 固定source/patch/build条件、実PE/SHA-256/容量を記録。
-- [ ] 単体64 MiB上限への対応を決め、圧縮64 MiB/展開128 MiBを含め実測で確認。
-- [ ] app所有descriptorへruntimeの版/hash/容量/license/recipeを接続し、通常拡張は取得0、source build確認後だけ必要時取得。
-- [ ] 共有cache、取消/破損/失敗時の作品/正常成果物保持、削除後の再取得、runtime取得量の正しい容量表示。
-- [ ] 実runtime照合/receiptの製品接続。Electron版を偽装せず、runtime/worker/descriptorの改変を拒否。署名する場合は署名後のbyte列で固定hashを作る。
-- [ ] 製品経路で取得、local/GitHub compile、共有、削除後再build、全否定テストが失敗/skip0。
+- [x] 単体64 MiB上限への対応を決め、圧縮64 MiB/展開128 MiBを含め実測で確認。
+- [x] app所有descriptorへruntimeの版/hash/容量/license/recipeを接続し、通常拡張は取得0、source build確認後だけ必要時取得。
+- [x] 共有cache、取消/破損/失敗時の作品/正常成果物保持、削除後の再取得、runtime取得量の正しい容量表示。
+- [x] 未署名候補の実runtime照合/receiptの製品接続。Electron版を偽装せず、runtime/worker/descriptorの改変を拒否。
+- [x] 製品経路で取得、local/GitHub compile、共有、削除後再build、全否定テストが失敗/skip0。
 - [ ] 上記成功後だけ同じcode headの最終NSISを生成し、抽出したexe/ASAR/helper/descriptorで再検証。
 
-runtimeは必要時取得とし、installerへ同梱する予定はない。未知のNode版へ自動追随せず、更新時にも同じ検証を要求する。
+署名する場合は署名後のbyte列で固定hashを作り、別途検証する。runtimeは必要時取得とし、installerへ同梱する予定はない。未知のNode版へ自動追随せず、更新時にも同じ検証を要求する。
 
-## 容量削減・製品接続候補（2026-11-30 JST）
+## 容量削減・製品接続（2026-11-30 JST）
 
-現在の候補は `small-icu` とN-API・暗号処理を残し、Inspectorに加えてAmaro、SQLite、Node startup snapshot/code cacheを除く。固定Nodeのconfigure.pyが持つ `--without-amaro --without-sqlite --without-node-snapshot` を指定する。単体64 MiB・圧縮64 MiB・展開128 MiBの上限は変更しない。旧70.31 MiB artifactはbuild条件が異なるため再利用を拒否し、`windows_runtime_reuse=false` の新buildを要求する。**新exeの実容量は未測定で、容量超過の解消済みとは扱わない。** snapshotを除く影響も従来の起動1500 ms・compile/資源予算のまま実OSで判定する。
+検証済みの構成は `small-icu` とN-API・暗号処理を残し、Inspectorに加えてAmaro、SQLite、Node startup snapshot/code cacheを除く。固定Nodeのconfigure.pyが持つ `--without-amaro --without-sqlite --without-node-snapshot` を指定する。単体64 MiB・圧縮64 MiB・展開128 MiBの上限は変更しない。旧70.31 MiB artifactはbuild条件が異なるため再利用を拒否し、新buildで59.03 MiBを実測した。再検証ではこの新runtimeだけをsource/patch/build/容量/元image・変換後imageのhash照合で再利用する。snapshotを除く影響も従来の起動1500 ms・compile/資源予算のまま実OSで成功した。
 
 Windows専用flag `TW_PLUS_DESKTOP_WINDOWS_OFFLINE_SOURCE_BUILD=1` は起動時固定・既定OFF（`config/feature-flags.js`）。既存のlocal/GitHub source build flagも引き続き必要。通常拡張の利用では取得しない。Windowsの選択前にはcompilerを取得せず、同梱したCRT/console不要のnative policy probeを同じLPAC/Jobで起動し、能力0・LPAC・system RNGを確認する。runtime取得後は実Nodeを隔離内で起動し、worker結果の実Node版/OS/archとElectron欄が存在しないことを照合する。probeもapp所有hashで固定し、どちらかが不成立なら機能を返さない/ビルドを失敗させる。
 
@@ -69,26 +69,28 @@ runtimeはcompilerと同じ固定archive・kernel lock・atomic cache generation
 | --- | --- |
 | ローカル単体/UI | 対象37件成功、失敗/skip0。固定runtime契約、cache改変/偽lock、取消/不正archive、取得量合計、IPC/Loader、既定OFF、NSIS gateを検査 |
 | 共通macOS回帰 | native5件成功、失敗/skip0。実ASAR内mainコードでもnative5件と全4成果物hash、削除後再取得、helper改変拒否が成功。rendererはbuild-info fixture、取得は固定archiveを返すbroker fixture。可視UI/公開CDN/Windows/最終配布物の受け入れとは区別 |
-| Windows新build | 未実施。新exeと実archiveの64 MiB・payload128 MiB以内、固定source/patch/build/PE/実体hashの一致を要求 |
-| Windows製品native | 未実施。7成功・失敗0・skip0、private registry read/write・永続Environment readの拒否、file/process/network/env拒否、正の通信対照とisolated接続0、crypto、lock/親死亡、取消/出力/timeout/memory、local/GitHub snapshot compile、共有/削除後再取得、cached runtime改変後の検証済み再取得を要求 |
-| Windows実ASAR | 未実施。同じ製品mainコード・実Electron制御・固定Nodeで上記7件/全4成果物hashを要求。helperとpolicy probeの改変拒否も検査 |
+| Windows新build | exe61,900,800 bytes、圧縮31,997,725 bytes、payload89,543,983 bytes。固定source/patch/build/PE/実体hashを照合し、全上限以内 |
+| Windows製品native | 7成功・失敗0・skip0。private registry read/write・永続Environment readの拒否、file/process/network/env拒否、正の通信対照とisolated接続0、crypto、lock/親死亡、取消/出力/timeout/memory、local/GitHub snapshot compile、共有/削除後再取得、cached runtime改変後の検証済み再取得が成功 |
+| Windows実ASAR | 同じ製品mainコード・実Electron制御・固定Nodeで上記7件成功、失敗/skip0、全4成果物hash一致。helperとpolicy probeの改変拒否も成功 |
 | 最終NSIS | 未開始。上記全成功の証拠とcode identity、runtime hash、descriptor/helper/probeの実体hashが一致するまでpackage scriptが生成前に拒否。今回のwindows-product scopeにはNSIS生成stepがない |
 
 `windows-product-acceptance.json` は全成功後だけ出力する。partial/skip/失敗/容量超過/異なるcodeやruntime/異なるtoolsではNSIS gateを満たさない。コードの同一性は実装・設定・workflow・test・依存のGit blobで照合し、docsだけの更新は再実行理由にしない。署名後hash、安定版全検証、profile実容量、公開CDN live配信は後続の受け入れとして残す。
 
 今回の親死亡canaryでは、監視準備前に応答する旧fixtureでmacOS初回1件の失敗を再現した。製品workerと同じ入力待ち後にPIDを返す順序へ修正し、停止のassertや4秒の確認期間は維持してnative5件とASAR5件が成功した。失敗ログを保持し、過去の未確定な全失敗原因を解明したとは断定しない。
 
-- Doing: 容量削減buildと製品経路のWindows実測。branch `feat/extensions/windows-source-sandbox`、依存 #97 → #98 → #99。
-- ToDo: Windows新build → 製品native/ASAR全否定成功 → 別段階の最終NSIS抽出検証。署名/live配信はさらに後続。
-- Done: 上記ローカル37件・共通macOS native/ASAR、workflowのbuild条件一致/package除外確認、native policy probeのWindows x64クロスコンパイル。
+- Doing: 検証済み製品経路の記録と後続の受け入れ整理。branch `feat/extensions/windows-source-sandbox`、依存 #97 → #98 → #99。
+- ToDo: 別段階の最終NSIS抽出検証。署名後hash・安定版全検証・profile容量・公開CDN live配信と実renderer/Loader UIはさらに後続。
+- Done: 容量削減、製品native7件・実ASAR7件・unit/UI37件、共通macOS native/ASAR、全4成果物hash、改変拒否/再取得、workflowのbuild条件一致/package除外。
 
 ## 新runtimeの実測とASAR修正
 
 [最初の製品CI 46370054889](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46370054889)はhead `3d17b9f666b3c6bc887f206a2780315428cec292` で新buildに成功した。runtimeは61,900,800 bytes（59.03 MiB）、単体64 MiBの上限まで5,208,064 bytesの余裕。SHA-256は `9dde6bd8b7c88f6d90f9646d30ad52ffaa1a9722375ad5196937d1b51a257f6b`。圧縮31,997,628 bytes（runtime21,751,463 + compiler10,246,165）、payload89,543,593 bytesで、各上限以内。試作7件・unit/UI37件・製品native7件はすべてfail/skip0。製品nativeは実Node照合、private/永続Environment拒否5、全4成果物hash、runtime改変後の検証済み再取得とcache削除後再buildを確認した。
 
-ただし実ASAR検証はnested entryのbuild-info.json読出しで停止した。ASAR APIへ渡すentryをWindowsのnative separatorへ正規化しておらず、fixtureの1階層のmain/configは照合できたがrenderer metadataには到達できなかった。検査を省略せず、`path.join` でnative pathを渡す修正を行う。macOSの同じASAR内native5件・helper改変拒否の回帰は成功。WindowsのASAR7件は未完了で、全体の受け入れ/NSIS gateは未成立、最終NSISは未開始。
+ただし実ASAR検証はnested entryのbuild-info.json読出しで停止した。ASAR APIへ渡すentryをWindowsのnative separatorへ正規化しておらず、fixtureの1階層のmain/configは照合できたがrenderer metadataには到達できなかった。検査を省略せず、`path.join` でnative pathを渡す修正を行う。macOSの同じASAR内native5件・helper改変拒否の回帰は成功。この時点ではWindowsのASAR7件が未完了で、NSIS gateは未成立だった。後続CIで次のheadless設定も修正して7件成功。最終NSISは未開始のまま。
 
 再検証は上記runのartifact15355902463を固定し、同じsource/patch/build条件、実容量、元imageと変換後imageのhashを要求して再利用する。70.31 MiBの旧artifactや異なるruntimeは引き続き拒否する。能力/ACL/予算/容量上限/否定条件は変更しない。
+
+成功した製品CIでは、headless制御プロセスへ既存の `TW_PLUS_DESKTOP_RENDERER=0` を明示した。ElectronのUI APIを要求せず、実ASAR内の製品backendを検証する。workerの固定環境、製品flag既定値、LPAC/Job/ACL/全否定条件は変更していない。code identityは `85ad035e5811112c48fa3d71db1be0f767d39ac750cb36f99cc11b6e0e8d6265`。成功artifact15356557577からJSON22件とhelper/probe3本をRange取得（275,364 bytes）し、ZIP entry CRC、descriptor/build証拠、runtime情報、tools hash、全4成果物、受け入れ述語を独立に照合した。全ZIP digestやNode exe全体の独立取得とは区別する。docsだけの後続更新はこの実装と検証の同一性を保つ。
 
 ## 運用ログ（2026-11-30 JST）
 
@@ -107,6 +109,8 @@ runtimeはcompilerと同じ固定archive・kernel lock・atomic cache generation
 
 - blocked: [再検証CI 46375677836](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46375677836)は同一runtime再利用・単体/UI37件・製品native7件成功。ASAR metadata照合も通過したが、headlessホストでrendererの自動判定がelectron APIを要求して停止。headless制御プロセスへ既存のTW_PLUS_DESKTOP_RENDERER=0を明示し、renderer APIを使わず同じbackendを再検証する。隔離workerの固定envや製品flagの既定値は変更しない。
 
+- done: [製品CI 46376185646](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46376185646)が成功。固定runtime59.03 MiB、製品native7件・実ASAR7件・unit/UI37件が失敗/skip0。先の2件のASAR検証ホスト不備は解消。NSIS開始条件の受け入れ証拠を出力したが、NSIS生成/実行は行っていない。
+
 ## rollback
 
-候補に問題があれば `TW_PLUS_DESKTOP_WINDOWS_OFFLINE_SOURCE_BUILD` を未指定または0にして再起動し、能力0/Windows未対応/取得0へ戻す。新archiveを取得・実行せず、能力付与で回避しない。実験scopeを選ばず、必要なら試作差分をrevertする。製品source buildは `TW_PLUS_DESKTOP_EXTENSION_SOURCE_BUILD=0`、GitHubのみは `TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD=0` を明示して再起動すれば停止でき、保存済みschema2作品/source/正常成果物を保持する。結果が揃うまでPR/IssueはDraft/openとする。
+候補に問題があれば `TW_PLUS_DESKTOP_WINDOWS_OFFLINE_SOURCE_BUILD` を未指定または0にして再起動し、能力0/Windows未対応/取得0へ戻す。新archiveを取得・実行せず、能力付与で回避しない。実験scopeを選ばず、必要なら試作差分をrevertする。製品source buildは `TW_PLUS_DESKTOP_EXTENSION_SOURCE_BUILD=0`、GitHubのみは `TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD=0` を明示して再起動すれば停止でき、保存済みschema2作品/source/正常成果物を保持する。最終配布物など残るDoDのためPR/IssueはDraft/openを維持する。

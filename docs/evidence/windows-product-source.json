@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "status": "Windows runtime size and native passed; headless ASAR host configuration fix awaiting CI",
+  "status": "Windows product native and actual ASAR passed; NSIS not started",
   "dateJST": "2026-11-30",
   "branch": "feat/extensions/windows-source-sandbox",
   "base": "feat/extensions/linux-source-sandbox",
@@ -70,14 +70,15 @@
     "skipped": 0
   },
   "windowsProductASAR": {
-    "status": "metadata verified; headless backend host stopped before native ASAR tests",
-    "reason": "renderer auto-detection requires electron API in headless ASAR fixture"
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0
   },
-  "nsisEligible": false,
+  "nsisEligible": true,
   "nsisStarted": false,
   "published": true,
   "notes": [
-    "Reduced runtime is within unchanged limits; retry pins the same source/patch/build and executable bytes",
+    "Reduced runtime is within unchanged limits; the same source/patch/build and executable bytes were reused and checked",
     "Prototype evidence is historical, not product acceptance",
     "Full renderer/Loader GUI, signed artifacts, profile capacity and live CDN remain follow-up"
   ],
@@ -88,15 +89,125 @@
     "conclusion": "failure",
     "artifactId": 15355902463
   },
-  "downloadBytes": 31997628,
-  "additionalRuntimeDownloadBytes": 21751463,
+  "downloadBytes": 31997725,
+  "additionalRuntimeDownloadBytes": 21751560,
   "compilerDownloadBytes": 10246165,
-  "payloadBytes": 89543593,
+  "payloadBytes": 89543983,
   "retryProductCI": {
     "runId": 46375677836,
     "headSHA": "6f61a1ece745125d940deb5fa4479f49e26cfbd1",
     "conclusion": "failure",
     "nativePassed": 7,
     "unitAndUIPassed": 37
-  }
+  },
+  "productAcceptance": {
+    "formatVersion": 1,
+    "platform": "win32",
+    "arch": "x64",
+    "codeIdentity": "85ad035e5811112c48fa3d71db1be0f767d39ac750cb36f99cc11b6e0e8d6265",
+    "toolsSHA256": "b1222040b6de12c44fbf7512c19c94ef2965a178e23740fd1d9e106d1c07b4c0",
+    "runtimeSHA256": "9dde6bd8b7c88f6d90f9646d30ad52ffaa1a9722375ad5196937d1b51a257f6b",
+    "runtimeBytes": 61900800,
+    "nativeTests": {
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asarTests": {
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0
+    },
+    "registry": {
+      "appContainer": 1,
+      "lpac": 1,
+      "capabilityCount": 0,
+      "onlyRegistryRead": 0,
+      "privateRead": 5,
+      "privateWrite": 5,
+      "persistentEnvironmentRead": 5
+    },
+    "networkPositiveOracle": true,
+    "isolatedConnections": 0,
+    "downloadBytes": 31997725,
+    "payloadBytes": 89543983,
+    "clearedAndRebuilt": true,
+    "runtimeTamperingRecovered": true,
+    "modifiedHelperRejected": true,
+    "modifiedPolicyProbeRejected": true,
+    "allFourGoldenOutputsMatch": true,
+    "outputSHA256": {
+      "example-extension.js": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6",
+      "extension-manifest.json": "0e1dae3ad294b491feeb1f3ca7b8b9fa60e1eb794547e1040b3f39d8ce905b0d",
+      "example-extension.js.map": "ebbe4075a87d6e0c88c62d98b35599373162e988c2b97c85d78a33d6c721b326",
+      "extension-development.json": "057c89feee50d19f7dc8ec716e7e43b9daf586006505ce5b85a8849aa04915e7"
+    },
+    "nsisEligible": true,
+    "nsisStarted": false,
+    "productPath": "app-owned descriptor/cache/builder and actual app.asar"
+  },
+  "productCI": {
+    "runId": 46376185646,
+    "jobId": 141704132468,
+    "headSHA": "4346f846f4ec0069c5fb6fa05a83ba40b166907c",
+    "conclusion": "success",
+    "unitAndUI": {
+      "passed": 37,
+      "failed": 0,
+      "skipped": 0
+    },
+    "artifactId": 15356557577,
+    "artifactZipBytes": 53960685,
+    "artifactZipReportedSHA256": "a4e1024dc0e20481e497e9443054249fef5571bbb1fa87f72df6a2ab0a98affc"
+  },
+  "cache": {
+    "initial": {
+      "outputBytes": 4660,
+      "elapsedMs": 353,
+      "cacheBytes": 89588205,
+      "temporaryDiskBytes": 121585930,
+      "inputBytes": 71940,
+      "payloadBytes": 89543983,
+      "additionalRuntimeDownloadBytes": 21751560,
+      "toolDownloadBytes": 10246165
+    },
+    "repeat": {
+      "outputBytes": 4660,
+      "elapsedMs": 377,
+      "cacheBytes": 89588205,
+      "temporaryDiskBytes": 0,
+      "inputBytes": 71940,
+      "payloadBytes": 89543983,
+      "additionalRuntimeDownloadBytes": 0,
+      "toolDownloadBytes": 0
+    },
+    "capacity": {
+      "kind": "on-demand",
+      "state": "ready",
+      "payloadBytes": 89543983,
+      "additionalRuntimeDownloadBytes": 0,
+      "toolDownloadBytes": 0,
+      "cacheBytes": 89588205,
+      "temporaryDiskBytes": 121585930
+    },
+    "clearedAndRebuilt": true,
+    "runtimeTamperingRecovered": true
+  },
+  "evidenceVerification": {
+    "artifactId": 15356557577,
+    "selectedJsonFiles": 22,
+    "smallToolExecutables": 3,
+    "rangeBytesReceived": 275364,
+    "zipEntryCrcVerified": true,
+    "descriptorRuntimeBuildProofAndToolsHashCrossChecked": true,
+    "wholeZipDigestIndependentlyVerified": false,
+    "runtimeExecutableDownloaded": false
+  },
+  "publicationScope": "PR #99 code/docs only; no Release, npm or asset publication",
+  "remainingDoD": [
+    "Final NSIS extraction verification",
+    "Full renderer/Loader UI acceptance",
+    "Signed artifact hashes and stable-release full validation",
+    "Host profile capacity and live CDN delivery"
+  ]
 }
