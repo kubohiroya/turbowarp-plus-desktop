@@ -28,6 +28,24 @@ assert.equal((await getCurrentFuseWire(electron))[FuseV1Options.RunAsNode], Fuse
   'Check the actual test host before any headless Electron launch');
 const tools = path.join(root, 'dist-standard-extension-tools/x64');
 const helper = path.join(tools, 'source-sandbox.exe');
+const directory = path.join(root, 'dist/native-test-tools'); await mkdir(directory, {recursive: true});
+const registryProbe = path.join(directory, 'windows-registry-probe.exe');
+execFileSync('cl.exe', ['/nologo', '/std:c17', '/O2', '/GS-', '/Zl', '/W4', '/WX',
+  path.join(root, 'test/fixtures/windows-registry-probe.c'), '/Fe:' + registryProbe, '/Fo:' + registryProbe + '.obj',
+  '/link', '/NODEFAULTLIB', '/ENTRY:probe_entry', '/SUBSYSTEM:WINDOWS', 'kernel32.lib', 'advapi32.lib'],
+{cwd: root, stdio: 'inherit'});
+const diagnosticWorker = path.join(directory, 'probe.cjs'); await writeFile(diagnosticWorker, '');
+const entropyProbe = (command, args) => {
+  const result = spawnSync(command, args, {input: 'rng\n', env: {SystemRoot: process.env.SystemRoot},
+    encoding: 'utf8', timeout: 5000, maxBuffer: 4096, windowsHide: true});
+  assert.ifError(result.error); assert.equal(result.status, 0, result.stderr); return JSON.parse(result.stdout);
+};
+const entropy = {unconfined: entropyProbe(registryProbe, ['--inspect']),
+  isolated: entropyProbe(helper, [registryProbe, directory, diagnosticWorker, String(process.pid), '3000', String(256 * 1024 * 1024)])};
+await writeFile(path.join(output, 'windows-offline-entropy.json'), JSON.stringify(entropy, null, 2) + '\n');
+console.log(JSON.stringify({entropyDiagnostic: entropy}));
+assert.equal(entropy.unconfined.appContainer, 0); assert.equal(entropy.isolated.appContainer, 1);
+assert.equal(entropy.isolated.lpac, 1); assert.equal(entropy.isolated.capabilityCount, 0);
 const probe = spawnSync(helper, ['--offline-runtime', '--probe', runtime],
   {env: {}, timeout: 5000, maxBuffer: 4096, windowsHide: true});
 await writeFile(path.join(output, 'windows-offline-startup.json'), JSON.stringify({
@@ -48,12 +66,6 @@ const files = git('ls-tree', '-r', '--name-only', commit).toString().split('\n')
 const fixture = path.join(output, 'offline-template.json');
 await writeFile(fixture, JSON.stringify({source: {kind: 'github', repository: 'kubohiroya/turbowarp-extension-template', commit},
   files: files.map(name => [name, git('show', commit + ':' + name).toString('base64')])}) + '\n');
-const directory = path.join(root, 'dist/native-test-tools'); await mkdir(directory, {recursive: true});
-const registryProbe = path.join(directory, 'windows-registry-probe.exe');
-execFileSync('cl.exe', ['/nologo', '/std:c17', '/O2', '/GS-', '/Zl', '/W4', '/WX',
-  path.join(root, 'test/fixtures/windows-registry-probe.c'), '/Fe:' + registryProbe, '/Fo:' + registryProbe + '.obj',
-  '/link', '/NODEFAULTLIB', '/ENTRY:probe_entry', '/SUBSYSTEM:WINDOWS', 'kernel32.lib', 'advapi32.lib'],
-{cwd: root, stdio: 'inherit'});
 const environment = {...process.env, ELECTRON_RUN_AS_NODE: '1', TW_PLUS_SOURCE_BUILD_REQUIRED: '1',
   TW_PLUS_SOURCE_BUILD_ELECTRON: electron, TW_PLUS_SOURCE_BUILD_OFFLINE_RUNTIME: runtime,
   TW_PLUS_SOURCE_BUILD_REGISTRY_PROBE: registryProbe, TW_PLUS_SOURCE_BUILD_TEMPLATE: fixture,

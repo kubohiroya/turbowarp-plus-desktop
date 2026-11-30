@@ -65,6 +65,7 @@ runtimeは必要時取得とし、installerへ同梱する予定はない。Node
 - pending: Windows実OS、必要時取得との結合、製品native、最終NSIS。Windows対応済みとは扱わない。
 - blocked: [初回試作CI 46321577423](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46321577423)はNode build成功、起動probeが `0xC0000142` で不成立。否定テストには未到達で、NSIS未開始。
 - start: 固定artifact再利用とconsole-free imageを用意。能力/ACL/Jobと否定テストの条件を変えずに再検証する。
+- blocked: [再検証CI 46324831151](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46324831151)はconsole初期化を越えたが、Nodeの `ncrypto::CSPRNG(nullptr, 0)` のassertで終了（134）。暗号乱数のseed確認は無効化しない。native fixtureからWindowsのsystem RNG APIを隔離内外で比較し、値を返さず成功/失敗と能力0を診断する。
 
 ## rollback
 
