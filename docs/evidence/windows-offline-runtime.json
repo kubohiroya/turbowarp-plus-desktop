@@ -1,0 +1,197 @@
+{
+  "formatVersion": 1,
+  "status": "Windows offline runtime prototype passed; product capability remains disabled",
+  "runId": 46361424229,
+  "jobId": 141657220365,
+  "testedDesktopHeadSHA": "1899245e866cf445c48509c7e299eaa308aee01a",
+  "url": "https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46361424229",
+  "runtimeBuild": {
+    "runId": 46358112732,
+    "headSHA": "fa27f421c9d923192f801d7ed558cb09af5ecd96",
+    "reusedSameSourcePatchAndBuildConfiguration": true
+  },
+  "build": {
+    "recipe": "turbowarp-windows-offline-node-v1",
+    "nodeVersion": "24.22.1",
+    "sourceCommit": "ce7aaf1cee78b8cf0ce17364260535c418d3ed26",
+    "buildConfiguration": {
+      "arguments": [
+        "x64",
+        "vs2022",
+        "nonpm",
+        "nocorepack",
+        "small-icu",
+        "no-cctest",
+        "no-NODE-OPTIONS",
+        "openssl-no-asm"
+      ],
+      "configureFlags": [
+        "--without-inspector"
+      ]
+    },
+    "sourceFiles": {
+      "deps/uv/src/win/winsock.c": "f9621966b332d29926ac6471b0aa08ef4f46be0b58cde852155592dc4de88590",
+      "src/node.cc": "2965f4436e22e8d38baffc66d54e718d2ca6394993acd355830a98f5b6130bf3",
+      "deps/openssl/openssl/providers/implementations/rands/seeding/rand_win.c": "3735ea8b46a826522e9a99d9977a5d86f6f1ae61d90d091b297d403b60de4e6a"
+    },
+    "patchedFiles": {
+      "deps/uv/src/win/winsock.c": "db2c43f52283b179e89195e0a8c2cb1f0fbdb542818d36860b3326f89dba9065",
+      "src/node.cc": "afe3e160ecf9816c313870735c05d1852ff5a7b72b74793d268182c4d41e2624",
+      "deps/openssl/openssl/providers/implementations/rands/seeding/rand_win.c": "48565ad9a4dbd3d89520f7f986bc05e5c07d31e3656c6b155b947e0c5d67a227"
+    },
+    "capabilities": [],
+    "hostRegistryAclMutation": false,
+    "unrestrictedFallback": false
+  },
+  "image": {
+    "originalSHA256": "dcaf9c8adb3cb1dc0bf1f45b275e42a13c1a34909a3933869b505eddc3026846",
+    "runtimeSHA256": "a79a933bc35a911f9a36448f1bb0f540376d1a6226bfd0f308b5c2a0e30d8bd8",
+    "bytes": 73725440,
+    "originalSubsystem": 3,
+    "subsystem": 2,
+    "fieldOffset": 212,
+    "entryPointRVA": 42586928,
+    "codeAndDataUnchanged": true,
+    "signed": false,
+    "capabilities": [],
+    "nsisEligible": false,
+    "reusedBuild": {
+      "runId": 46358112732,
+      "headSHA": "fa27f421c9d923192f801d7ed558cb09af5ecd96",
+      "artifactName": "desktop-windows-offline-runtime-prototype",
+      "artifactId": 15349978467,
+      "runtimeBytes": 73725440,
+      "runtimeSHA256": "a79a933bc35a911f9a36448f1bb0f540376d1a6226bfd0f308b5c2a0e30d8bd8",
+      "preparedImage": true,
+      "originalImageSHA256": "dcaf9c8adb3cb1dc0bf1f45b275e42a13c1a34909a3933869b505eddc3026846"
+    }
+  },
+  "runtime": {
+    "node": "24.22.1",
+    "platform": "win32",
+    "arch": "x64",
+    "bytes": 73725440,
+    "sha256": "a79a933bc35a911f9a36448f1bb0f540376d1a6226bfd0f308b5c2a0e30d8bd8",
+    "signed": false
+  },
+  "startup": {
+    "passed": true,
+    "stdout": "READY LF",
+    "capabilities": []
+  },
+  "tests": {
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0
+  },
+  "boundaries": {
+    "platform": "win32",
+    "arch": "x64",
+    "operations": {
+      "read": "EPERM",
+      "write": "EPERM",
+      "chmod": "EPERM",
+      "signal": "EPERM",
+      "spawn": "UNKNOWN",
+      "env": [
+        "ELECTRON_RUN_AS_NODE",
+        "RAYON_NUM_THREADS",
+        "SystemRoot",
+        "UV_THREADPOOL_SIZE"
+      ],
+      "network": "UNKNOWN"
+    },
+    "networkPositiveOracle": true,
+    "isolatedConnections": 0,
+    "outputLimit": true,
+    "timeout": true,
+    "cancellation": true,
+    "memoryLimit": true
+  },
+  "registry": {
+    "operations": {
+      "appContainer": 1,
+      "lpac": 1,
+      "capabilityCount": 0,
+      "onlyRegistryRead": 0,
+      "privateRead": 5,
+      "privateWrite": 5,
+      "persistentEnvironmentRead": 5
+    },
+    "positiveOracle": true,
+    "actualCredentialValuesRead": false
+  },
+  "nativeEntropy": {
+    "unconfined": {
+      "appContainer": 0,
+      "lpac": 0,
+      "capabilityCount": 0,
+      "bcryptStatus": 0,
+      "processPrngStatus": 0
+    },
+    "isolated": {
+      "appContainer": 1,
+      "lpac": 1,
+      "capabilityCount": 0,
+      "bcryptStatus": 0,
+      "processPrngStatus": 0
+    }
+  },
+  "runtimeEntropy": {
+    "cryptographicGenerationSucceeded": true,
+    "differentNonzeroBlocks": true,
+    "generatedBytesReturned": false
+  },
+  "compiler": {
+    "prototype": true,
+    "environment": {
+      "node": "24.22.1",
+      "platform": "win32",
+      "arch": "x64"
+    },
+    "outputs": {
+      "example-extension.js": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6",
+      "extension-manifest.json": "0e1dae3ad294b491feeb1f3ca7b8b9fa60e1eb794547e1040b3f39d8ce905b0d",
+      "example-extension.js.map": "ebbe4075a87d6e0c88c62d98b35599373162e988c2b97c85d78a33d6c721b326",
+      "extension-development.json": "057c89feee50d19f7dc8ec716e7e43b9daf586006505ce5b85a8849aa04915e7"
+    },
+    "cacheIntegrationVerified": false,
+    "nsisEligible": false
+  },
+  "capacity": {
+    "perFileLimitBytes": 67108864,
+    "fitsExistingSingleFileLimit": false,
+    "excessBytes": 6616576,
+    "productCapacityIntegrationVerified": false
+  },
+  "gates": {
+    "productCacheIntegrationVerified": false,
+    "productNativeAcceptancePassed": false,
+    "finalDistributionVerified": false,
+    "nsisEligible": false,
+    "nsisStarted": false,
+    "releaseOrNpmPublished": false
+  },
+  "artifact": {
+    "id": 15350337097,
+    "url": "https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46361424229/artifacts/15350337097",
+    "githubReportedZipSHA256": "de2ed1f46f13b50b6dead1052a6f01ef528589ec8668c1860fab30aa1fffdb9c",
+    "artifactId": 15350337097,
+    "zipBytes": 26604927,
+    "selectedJsonFiles": [
+      "build",
+      "image",
+      "startup",
+      "entropy",
+      "runtime-entropy",
+      "boundary",
+      "registry",
+      "compiler",
+      "summary"
+    ],
+    "rangeBytesReceived": 5887,
+    "zipEntryCrcVerified": true,
+    "wholeZipDigestIndependentlyVerified": false,
+    "executableDownloaded": false
+  }
+}

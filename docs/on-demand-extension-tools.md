@@ -16,7 +16,7 @@
 
 通常の公開拡張利用では取得しない。GitHubの「ソースを取得してビルド」、またはローカル開発フォルダのソースビルドの確認後に取得する。GitHub画面とローカル確認に、展開後の共有ツール・今回必要な取得量・取得/展開ファイルの容量上限を表示する。再試行は同じ操作から行い、取消・失敗では作品と前回の正常成果物を保持する。
 
-ElectronのNodeモードを再利用し、専用Nodeの追加取得は0 bytes。`additionalRuntimeDownloadBytes` はそのまま0とし、コンパイラーの取得は `toolDownloadBytes` に分ける。取得済みツールは複数拡張で共有する。GitHub画面の削除操作は共有ツールだけを消し、次のビルド時に固定版を再取得する。使用中は削除を拒否する。
+現在のmacOS/Linux製品経路はElectronのNodeモードを再利用し、専用Nodeの追加取得は0 bytes。`additionalRuntimeDownloadBytes` はそのまま0とし、コンパイラーの取得は `toolDownloadBytes` に分ける。取得済みツールは複数拡張で共有する。GitHub画面の削除操作は共有ツールだけを消し、次のビルド時に固定版を再取得する。使用中は削除を拒否する。
 
 アプリに同梱するのは固定descriptorと小さなnative helper。compiler本体をinstallerへ同梱しない。初版の配信先案はDesktop repositoryの `toolchains-v1` prerelease。asset名にplatform・architecture・archiveのSHA-256を含め、同じ名前の差替えを行わない。公開は別の明示承認後に行う。
 
@@ -42,7 +42,7 @@ Linux候補はLandlock ABI 3以上、no_new_privs、seccompを要求する。com
 
 Windows起動修正候補はnetwork/COM capabilityを持たないLPACとJob Objectで、registryRead 1個を検証したが、後述の否定テスト不成立により不採用とし能力を0個へ戻す。Windowsは未対応として扱う。compilerと固定runtimeファイルだけにread/execute ACLを付け、子processを禁止する。継承handleはstdin/stdout/stderrだけ。通常のstderrはNULへ捨て、信頼するテスト呼出しだけ最大4096 bytesを採取する。suspendedで起動してjobへ所属させてから再開し、process数・commit memory・CPU・wall timeを制限する。helper終了・親死亡時はjob全体を終了する。固定の専用AppContainer profileを再利用し、ビルドごとにprofileを増やさない。LPACでElectronが起動できるかも実OS CIの受け入れ対象であり、通常tokenへ切り替えて通さない。
 
-Windowsの起動APIが要求するOS由来のLOCALAPPDATAは、隔離process初期化の明示的blockにだけ含める。固定bootstrapがworker/依存のimport前に削除し、compilerと拒否canaryにその値が残らないことを環境検査で確認する。HOME・PATH・APPDATA・USERPROFILE・token・sourceの絶対pathは渡さない。registryRead以外の能力を起動失敗時に追加するfallbackは置かない。
+Windowsの起動APIが要求するOS由来のLOCALAPPDATAは、隔離process初期化の明示的blockにだけ含める。固定bootstrapがworker/依存のimport前に削除し、compilerと拒否canaryにその値が残らないことを環境検査で確認する。HOME・PATH・APPDATA・USERPROFILE・token・sourceの絶対pathは渡さない。起動失敗時に能力を追加するfallbackは置かない。Windows試作は固定Node 24.22.1を使うが、製品への必要時取得は未接続。単体64 MiB超過への対応と実runtime/容量表示の接続を含むDoDは[試作の説明](windows-offline-runtime.md)を参照。試作成功だけで製品能力を出さない。
 
 macOS/LinuxのRSS制限は観測後の終了であり、allocation時点の厳密なRAM上限ではない。Windowsはjobのcommit制限を別途使う。全環境で入力snapshot以外のproject path・home・token・親環境変数をworkerへ渡さない。
 
@@ -53,7 +53,7 @@ macOS/LinuxのRSS制限は観測後の終了であり、allocation時点の厳�
 | macOS arm64 | 実Electronのheadless native 5件、同梱runtimeの8件、新製品renderer/IPC/Loaderの保存再読込みが成功 | 配信asset/署名済み配布物の確認 |
 | macOS x64 | Rosettaの5件/既存8件に加え、物理Intel `macos-15-intel` の5件成功・skip 0 | 配信asset/署名済み配布物の確認 |
 | Linux x64 | 最終AppImage展開後のASAR/同梱Electronで5件成功・skip 0、4成果物hash一致 | 署名済み安定版・live配信 |
-| Windows x64 | 起動/compile候補は5件成功、persistent Environment拒否が不成立で撤回。能力0/取得0へ復帰 | [能力0 LPAC向けoffline runtimeの試作](windows-offline-runtime.md)。実OS/製品接続/最終NSISは未実施 |
+| Windows x64 | [能力0 LPACのoffline runtime試作](windows-offline-runtime.md)は7成功/失敗0/skip0、4成果物hash一致。製品能力は未対応/取得0 | runtime約70.31 MiBの単体64 MiB超過への対応、必要時取得/cache/容量/実体照合の製品接続、製品native、最終NSIS |
 
 macOSの5件は、kernel lockの競合/親死亡復旧、main死亡時のworker停止、範囲外read/write/chmod・signal・process・network・環境漏洩の拒否、timeout/取消/出力/RSS制限、必要時取得からlocal/GitHub snapshotのcompile・共有・削除後再取得を含む。取得経路は固定archiveを返すテストbrokerであり、公開CDNからのlive取得成功を意味しない。Template commitは `13ff059a303963e583ca1d7a7f06ca158d05ae71`。arm64/x64の全4成果物hashは一致し、既存の公開Toolchain/製品検証の値とも一致した。
 
