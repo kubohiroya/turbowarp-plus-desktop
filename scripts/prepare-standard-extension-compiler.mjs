@@ -68,6 +68,13 @@ async function prepare (platform, arch) {
     const binding = platform === 'darwin' ? `darwin-${arch}` : platform === 'linux' ? `linux-${arch}-gnu` : `win32-${arch}-msvc`;
     await install('@rolldown/binding-' + binding, packageDirectory('rolldown', root), config.dependencies.rolldown);
     await cp(path.join(desktop, 'src-main/standard-extension-worker.mjs'), path.join(target, 'worker.mjs'));
+    if (platform === 'win32') {
+      // Stop Node's package-scope lookup inside the fixed compiler closure.
+      // Do not grant reads to host ancestors or import any project package metadata.
+      await writeFile(path.join(target, 'package.json'), JSON.stringify({
+        name: 'turbowarp-standard-compiler-runtime', private: true, type: 'module'
+      }) + '\n');
+    }
     const observed = payloadTools.inspectPayload(target);
     await writeFile(path.join(target, 'compiler-lock.json'), JSON.stringify({
       formatVersion: 1, recipe: 'turbowarp-standard-worker-v1', platform, arch,

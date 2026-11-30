@@ -18,7 +18,7 @@ small ICUでUnicode正規表現を維持し、Nodeの既存Unicode入力契約�
 
 初回実OSではNode buildに成功したが、console imageの起動が `0xC0000142` で終了した。CRTなしprobeと同じくOSのconsole初期化を避けるため、署名されていない試作exeの[PE Subsystem](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)だけをCONSOLE(3)からWINDOWS(2)にする。entry pointと全code/dataを維持し、実Nodeでは変更offsetが212の1byteだけであることも照合した。Nodeがwindow UIを作る方式ではない。未知の形式・署名済みexe・二重変換を拒否する。
 
-同じNodeのソース/patchに対するharness再検証では、初回run `46321577423` の固定artifactを再利用できる。版/2ファイルのpatch証拠・65,544,192 bytes・SHA-256 `9cf46acd841a3387ebe16439f33fc8925af8cd8a224a1592aded6534f8eda917` を照合し、別runtimeを受け入れない。変換後は `24c24c54407ce2c1e56d90ec4d990b06310624daf995b8c64d5b5a4a6ed9303b`。CIのactions権限はartifact取得のreadだけで、workerのOS能力は0のまま。Node全体を再buildした成功とは区別する。OpenSSLの第3ソースを変更した後は、旧artifactのsource/patch証拠が不一致となるため再利用を拒否し、新buildを要求する。
+同じNodeのソース/patch/build条件に対するharness再検証は、small-icu buildのrun `46358112732`（head `fa27f421c9d923192f801d7ed558cb09af5ecd96`）だけを再利用する。固定artifactの73,725,440 bytes・SHA-256 `a79a933bc35a911f9a36448f1bb0f540376d1a6226bfd0f308b5c2a0e30d8bd8` と全source/patch/build条件を照合する。既にconsole-freeのimageは元のconsole hash `dcaf9c8adb3cb1dc0bf1f45b275e42a13c1a34909a3933869b505eddc3026846` も検証し、同一byte列が再現される場合だけ採用する。単独の二重変換は引き続き拒否する。CIのartifact取得はread権限だけで、workerの能力は0のまま。source/patch/build条件が変われば旧buildを拒否する。
 
 この変更自体をセキュリティ境界にはしない。開始時から能力0のLPAC、network/COM能力なし、compiler/runtimeのread/execute ACL、標準handle3個のみ、子process禁止、1 processのJob、wall/CPU/commit memory制限、親死亡時停止を維持する。通常token、起動後のtoken降格、host registry ACLの変更、API hook、registry仮想化へ切り替えない。
 
@@ -70,6 +70,9 @@ runtimeは必要時取得とし、installerへ同梱する予定はない。Node
 - blocked: [再検証CI 46324831151](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46324831151)はconsole初期化を越えたが、Nodeの `ncrypto::CSPRNG(nullptr, 0)` のassertで終了（134）。暗号乱数のseed確認は無効化しない。native fixtureからWindowsのsystem RNG APIを隔離内外で比較し、値を返さず成功/失敗と能力0を診断する。
 
 - blocked: [BCrypt修正CI 46354730876](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46354730876)は能力0でstartup/拒否/親死亡/予算/暗号乱数が成功し、7件中6成功・1失敗・skip0。実compileだけがwithout-intlによるUnicode property regex未対応で失敗。small-icuへ変更し、新buildを要求する。Node本体は65,543,680 bytesだったが、small-icu版の実容量は別途測定する。
+
+- blocked: [small-icu CI 46358112732](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46358112732)も6成功/1失敗/skip0。Unicode正規表現は通過したが、Nodeがcompiler外の親package.jsonを読もうとしてLPACで拒否された。Windowsの固定compiler内にapp所有のpackage.jsonを置き探索を閉じる。親directoryのread ACLは追加しない。
+- measured: small-icu runtimeは73,725,440 bytes（約70.31 MiB）で、単体64 MiB上限を6,616,576 bytes超える。製品接続前に上限への対応が必要で、無視して採用しない。製品経路/最終NSISは未実施。
 
 ## rollback
 

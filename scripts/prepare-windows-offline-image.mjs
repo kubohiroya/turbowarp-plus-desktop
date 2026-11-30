@@ -45,6 +45,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     original = await readFile(path.join(artifact, 'dist/offline-node-source/Release/node.exe'));
     assert.equal(original.length, recipe.reusableBuild.runtimeBytes);
     assert.equal(sha256(original), recipe.reusableBuild.runtimeSHA256, 'Reject any other runtime artifact');
+    if (recipe.reusableBuild.preparedImage) {
+      const previousImage = JSON.parse(await readFile(path.join(artifact, 'dist/native-source-evidence/windows-offline-image.json'), 'utf8'));
+      assert.equal(previousImage.runtimeSHA256, sha256(original));
+      assert.equal(previousImage.originalSHA256, recipe.reusableBuild.originalImageSHA256);
+      // Authenticate the already prepared artifact and its original image. The
+      // conversion below must reproduce exactly the same pinned bytes.
+      const field = original.readUInt32LE(0x3c) + 24 + 68;
+      assert.equal(original.readUInt16LE(field), 2);
+      original = Buffer.from(original); original.writeUInt16LE(3, field);
+      assert.equal(sha256(original), recipe.reusableBuild.originalImageSHA256);
+    }
     await mkdir(path.dirname(filename), {recursive: true});
   } else original = await readFile(filename);
   const {binary, evidence} = prepareOfflineImage(original);

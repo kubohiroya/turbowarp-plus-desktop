@@ -16,12 +16,14 @@
     "deps/openssl/openssl/providers/implementations/rands/seeding/rand_win.c": "3735ea8b46a826522e9a99d9977a5d86f6f1ae61d90d091b297d403b60de4e6a"
   },
   "reusableBuild": {
-    "runId": 46321577423,
-    "headSHA": "740590f5f2bd97d1927ece6d932fcef5df5ee441",
+    "runId": 46358112732,
+    "headSHA": "fa27f421c9d923192f801d7ed558cb09af5ecd96",
     "artifactName": "desktop-windows-offline-runtime-prototype",
-    "artifactId": 15335381507,
-    "runtimeBytes": 65544192,
-    "runtimeSHA256": "9cf46acd841a3387ebe16439f33fc8925af8cd8a224a1592aded6534f8eda917"
+    "artifactId": 15349978467,
+    "runtimeBytes": 73725440,
+    "runtimeSHA256": "a79a933bc35a911f9a36448f1bb0f540376d1a6226bfd0f308b5c2a0e30d8bd8",
+    "preparedImage": true,
+    "originalImageSHA256": "dcaf9c8adb3cb1dc0bf1f45b275e42a13c1a34909a3933869b505eddc3026846"
   },
   "capabilities": [],
   "hostRegistryAclMutation": false,

@@ -19,7 +19,7 @@ on:
         options: [linux, windows, all]
         default: all
       windows_runtime_reuse:
-        description: Reuse the hash-pinned offline runtime build from run 46321577423 (prototype only)
+        description: Reuse the hash-pinned small-ICU runtime from run 46358112732 (prototype only)
         type: boolean
         default: false
   pull_request:
@@ -85,7 +85,7 @@ jobs:
         if: inputs.windows_runtime_reuse
         with:
           name: desktop-windows-offline-runtime-prototype
-          run-id: 46321577423
+          run-id: 46358112732
           github-token: ${{ github.token }}
           path: dist/offline-runtime-reuse
       - name: Prepare the console-free runtime image from the fixed reused build
