@@ -34,6 +34,8 @@ paths = (
     "src-main/ai-agents.js", "src-main/project-folder-rename.js", "src-main/local-extension-development.js",
     "src-main/standard-extension-source-build.js",
     "src-main/standard-extension-payload.js",
+    "src-main/standard-extension-tool-cache.js",
+    "src-main/standard-extension-cache-lock.js",
     "src-main/github-extension-source-jobs.js",
     "src-main/github-source-fetch.js",
     "src-main/merge-plan-mcp-ipc.js", "src-main/merge-plan-mcp.js",

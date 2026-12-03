@@ -61,6 +61,12 @@ test('payload verification detects modified, extra, linked and mismatched runtim
   assert.throws(() => verifyPayload(root), {code: 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE'});
   await fs.unlink(path.join(root, 'linked.mjs'));
   assert.throws(() => verifyPayload(root, 'different-arch'), {code: 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE'});
+  await fs.writeFile(marker, JSON.stringify({...lock, arch: '../outside'}));
+  assert.throws(() => verifyPayload(root, '../outside'), {code: 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE'});
+  await fs.writeFile(marker, JSON.stringify(lock));
+  const linkedLock = path.join(root, 'other-lock');
+  await fs.link(marker, linkedLock);
+  assert.throws(() => verifyPayload(root), {code: 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE'});
 });
 
 test('receipt normalization binds input, lock, compiler and all actual output bytes', () => {
@@ -231,7 +237,13 @@ test('the packaged compiler builds the standard profile from a bounded snapshot'
     };
     await Promise.all(Object.entries(inputs).map(([file, value]) => fs.writeFile(path.join(root, file), value)));
 
-    const builder = createStandardExtensionBuilder({isPackaged: true, resources, executable: binary});
+    const tools = path.join(resources, 'standard-extension-tools', process.arch, 'descriptor.json');
+    const toolDescriptor = await fs.readFile(tools, 'utf8').then(JSON.parse).catch(() => null);
+    const builder = createStandardExtensionBuilder({isPackaged: true, resources, executable: binary, cacheDirectory: root,
+      ...(toolDescriptor && {fetchTools: async url => {
+        assert.equal(url, toolDescriptor.download.url);
+        return new Response(await fs.readFile(path.join(process.env.TW_PLUS_SOURCE_BUILD_TOOL_ASSETS, path.basename(url))));
+      }})});
     assert.ok(builder, 'The bundle must provide the packaged compiler');
     const directory = await openDirectory(root);
     const {signal} = new AbortController();
@@ -260,11 +272,14 @@ test('the packaged compiler builds the standard profile from a bounded snapshot'
     assert.ok(result.measurements.outputBytes > 0);
     assert.equal(result.measurements.additionalRuntimeDownloadBytes, 0);
     assert.equal(JSON.stringify(result.receipt).includes(root), false);
-    const workerFile = path.join(resources, 'standard-extension-compiler', process.arch, 'worker.mjs');
+    const workerFile = toolDescriptor ? path.join(root, 'extension-tools-v1', process.platform + '-' + process.arch,
+      createHash('sha256').update(JSON.stringify(toolDescriptor.lock)).digest('hex'), 'worker.mjs') :
+      path.join(resources, 'standard-extension-compiler', process.arch, 'worker.mjs');
     const originalWorker = await fs.readFile(workerFile);
     try {
       await fs.writeFile(workerFile, Buffer.concat([originalWorker, Buffer.from('\n// modified after preparation\n')]));
-      await assert.rejects(builder.buildResult(current, signal), {code: 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE'});
+      if (toolDescriptor) assert.deepEqual((await builder.buildResult(current, signal)).files, result.files);
+      else await assert.rejects(builder.buildResult(current, signal), {code: 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE'});
     } finally { await fs.writeFile(workerFile, originalWorker); }
     await fs.writeFile(path.join(root, 'src/index.ts'), 'const value: = ;');
     await assert.rejects(compile(), error => {

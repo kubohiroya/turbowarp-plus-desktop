@@ -1,0 +1,89 @@
+# ソースビルドツールの必要時取得と追加実行環境
+
+対象は [Desktop #67](https://github.com/kubohiroya/turbowarp-plus-desktop/issues/67) と [Toolchain #103](https://github.com/kubohiroya/sb3-toolchain/issues/103)。main `585d9b70534aefd1d600ee79ce9ec6c755e1633a` の同梱方式に対する後続候補。以下のローカル検証を、公開・ネイティブCI・署名済み配布物の検証と区別する。
+
+## 分割と依存
+
+| 順序 | ブランチ | 内容・依存 |
+| --- | --- | --- |
+| 1 | `feat/extensions/on-demand-toolchain` | 必要時取得・容量表示・cache管理、macOS x64/Rosetta検証、Intel CI。mainから分岐 |
+| 2 | `feat/extensions/linux-source-sandbox` | LinuxのLandlock/seccomp backendと製品native検証。1に依存 |
+| 3 | `feat/extensions/windows-source-sandbox` | WindowsのLPAC/job backendとWindows native配布CI。2に依存 |
+
+既定ONと明示0による切り戻しを維持する。未対応OSで無制限のNodeへfallbackしない。Toolchain 0.31.3、Manifest 0.9.1、Rolldown 1.3.4、Electron 43.8.4、Editorの固定先は変更しない。新しいnpm packageやrepositoryを作らない。
+
+## 利用者の操作と取得
+
+通常の公開拡張利用では取得しない。GitHubの「ソースを取得してビルド」、またはローカル開発フォルダのソースビルドの確認後に取得する。GitHub画面とローカル確認に、展開後の共有ツール・今回必要な取得量・取得/展開ファイルの容量上限を表示する。再試行は同じ操作から行い、取消・失敗では作品と前回の正常成果物を保持する。
+
+ElectronのNodeモードを再利用し、専用Nodeの追加取得は0 bytes。`additionalRuntimeDownloadBytes` はそのまま0とし、コンパイラーの取得は `toolDownloadBytes` に分ける。取得済みツールは複数拡張で共有する。GitHub画面の削除操作は共有ツールだけを消し、次のビルド時に固定版を再取得する。使用中は削除を拒否する。
+
+アプリに同梱するのは固定descriptorと小さなnative helper。compiler本体をinstallerへ同梱しない。初版の配信先案はDesktop repositoryの `toolchains-v1` prerelease。asset名にplatform・architecture・archiveのSHA-256を含め、同じ名前の差替えを行わない。公開は別の明示承認後に行う。
+
+descriptorはアプリ側で所有し、版、npm archive SRI、recipe、Electron版、全ファイルの名前・サイズ・SHA-256、取得URL・圧縮サイズ・SHA-256を固定する。licenseとpackage metadataもファイル一覧の対象。任意のプロジェクトconfig、lifecycle、pluginは実行しない。
+
+配信形式はgzip圧縮した `TWCP1` コンテナー。配信物に展開先のpathを持たせず、descriptorの順序とサイズどおりにだけ書き出す。固定HTTPS URL、限定したGitHub asset CDNへのredirect、60秒、圧縮64 MiB・展開128 MiB・4096ファイル・単体64 MiBの上限を適用する。余剰・欠落・破損・link・不正な名前は拒否する。取得時は認証情報を送らない。
+
+compiler-lockは取得物から採用せず、アプリのdescriptorから作る。private stagingへ書き出し、全hash照合後にrenameする。以後も使用前に全ファイルを照合する。cacheのpathはOS実体へ正規化し、macOSの `/var` aliasでも同じ隔離境界を使う。
+
+## cacheの範囲と寿命
+
+Desktop共有data root内の `extension-tools-v1/<platform>-<arch>/` を使う。rendererへpathを渡さない。platform/architectureごとに現在の固定payloadを1世代だけ保持し、拡張ごとの依存cacheは作らない。更新にはアプリ側descriptorの更新が必要。更新時は旧payloadを破棄して取得するため、旧版へのアプリrollback時にも取得が必要になる場合がある。作品の埋込済み成果物はその影響を受けない。
+
+取得・ビルド・削除は共通のkernel file lockで直列化する。POSIXはfcntl、WindowsはLockFileExを使う。lockファイル自体は削除せず、helperまたは親の異常終了で所有権が解放される。PIDファイルの古さを推測してlockを消す方式は使わない。途中のdownload/stagingは次の排他的操作で回収する。
+
+1環境のdownload/stagingのファイル内容は最大約193 MiB。容量表示と計測はファイル内容のbyte数で、filesystemのallocation block・directory metadata・OS file cacheは含めない。WindowsのOS管理AppContainer profileも、compiler cacheと区別して実OS検証時に確認する。RSS計測はworker単体であり、アプリ全体の物理peak RAMではない。
+
+## 実行境界
+
+macOSは既存sandbox-execを維持し、Rosetta用にApple提供の `libRosettaRuntime` 1ファイルの読取りだけを追加した。独立native watchdogがwall deadlineとRSSを監視する。親の制御pipeが閉じた場合もworkerを停止する。対象PIDの開始時刻を照合し、再利用されたPIDを終了対象にしない。
+
+Linux候補はLandlock ABI 3以上、no_new_privs、seccompを要求する。compilerと固定Electron・必要なsystem libraryだけを読取り許可し、書込み・metadata変更・socket・process生成・外部signal・ptrace等を拒否する。未知の新しいsyscallは許可しない。専用Node、Docker、user namespaceを必須にしない。CPUと出力・wall time・RSSに上限を設け、親の死亡はPDEATHSIGで処理する。Landlockが制御しないstat等のmetadata照会はファイル内容の読取りと区別する。要件を満たさないkernelではcapabilityを出さない。
+
+Windows候補はネットワーク等のcapabilityを持たないLPACとJob Objectを使う。compilerと固定runtimeファイルだけにread/execute ACLを付け、子processを禁止する。継承handleはstdin/stdoutとNULだけ。suspendedで起動してjobへ所属させてから再開し、process数・commit memory・CPU・wall timeを制限する。helper終了・親死亡時はjob全体を終了する。固定の専用AppContainer profileを再利用し、ビルドごとにprofileを増やさない。LPACでElectronが起動できるかも実OS CIの受け入れ対象であり、通常tokenへ切り替えて通さない。
+
+macOS/LinuxのRSS制限は観測後の終了であり、allocation時点の厳密なRAM上限ではない。Windowsはjobのcommit制限を別途使う。全環境で入力snapshot以外のproject path・home・token・親環境変数をworkerへ渡さない。
+
+## 検証済みの範囲
+
+| 環境 | 現在の証拠 | 未完了 |
+| --- | --- | --- |
+| macOS arm64 | 実Electronのheadless native 5件、同梱runtimeの8件、新製品renderer/IPC/Loaderの保存再読込みが成功 | 配信asset/署名済み配布物の確認 |
+| macOS x64 | Rosettaの5件/既存8件に加え、物理Intel `macos-15-intel` の5件成功・skip 0 | 配信asset/署名済み配布物の確認 |
+| Linux x64 | helperクロスコンパイル成功 | native AppImage runtimeの隔離・compile・容量測定 |
+| Windows x64 | helperクロスコンパイル成功 | native NSIS runtimeのLPAC起動・隔離・compile・容量測定 |
+
+macOSの5件は、kernel lockの競合/親死亡復旧、main死亡時のworker停止、範囲外read/write/chmod・signal・process・network・環境漏洩の拒否、timeout/取消/出力/RSS制限、必要時取得からlocal/GitHub snapshotのcompile・共有・削除後再取得を含む。取得経路は固定archiveを返すテストbrokerであり、公開CDNからのlive取得成功を意味しない。Template commitは `13ff059a303963e583ca1d7a7f06ca158d05ae71`。arm64/x64の全4成果物hashは一致し、既存の公開Toolchain/製品検証の値とも一致した。
+
+| 実測byte数 | arm64 | x64 / Rosetta |
+| --- | ---: | ---: |
+| 初回の配信ファイル | 8,958,717 | 9,545,966 |
+| compiler本体の展開内容 | 22,386,873 | 23,497,214 |
+| lockを含む共有cache | 22,430,313 | 23,540,642 |
+| 取得・展開の最大ファイル内容 | 31,389,030 | 33,086,608 |
+| 再build/別拡張の追加取得 | 0 | 0 |
+| 専用Nodeの追加取得 | 0 | 0 |
+
+初回workerの観測RSSはarm64 85,196,800 bytes、x64 105,164,800 bytes。Rosettaの時間・メモリは物理Intelの測定値ではない。詳細は [macOS証拠](evidence/on-demand-extension-tools-macos.json) を参照。
+
+通常の差分検証は `node --test test/standard-extension-tool-cache.test.js test/github-extension-source-jobs.test.js test/github-extension-source-install.test.js test/local-extension-development.test.js test/local-extension-feedback.test.js test/source-build-capability.test.js`。nativeは固定Template checkoutを `TW_PLUS_SOURCE_PRODUCT_TEMPLATE` へ指定し、prepare後に `npm run test:source:native` を使う。CIでは実行を要求し、未設定によるskipを成功扱いしない。GUI・OS入力・Docker GUIは使わない。
+
+物理Intelの[CI 46224637147](https://github.com/kubohiroya/turbowarp-plus-desktop/actions/runs/46224637147)はhead `318dc3353bee7a6ff754504a0fe05449f9457540` で成功した。全4成果物hashはarm64/Rosettaと一致。CIの圧縮配信ファイルは9,736,647 bytesで、ローカルの圧縮器による上表の値とは異なる。descriptorとarchiveは常に同じCI生成物を組にし、圧縮結果の違いを無視したhash差替えをしない。同じrunの新macOS製品はoverlayなしで導入、cache削除後のschema2再読込み/再保存も成功した。
+
+OS境界だけの再検証は、既存配布物workflowの `verification=native` と `native_platform=linux/windows/intel/all` を使う。`prepare:source-check` はDesktop lockから抽出したregistry依存だけをinstallし、Editor/GUIのGit依存を取得しない。通常利用のinstallは上書きしない。D3 fixtureだけは `verification=d3` を選ぶ。native失敗時のstderrは信頼するテスト呼出しに限り最大4096 bytesを採取し、製品のIPCには渡さない。Linuxの固定起動canaryはpolicyを変えずに失敗箇所を記録する。
+
+## 受け入れと公開前の条件
+
+- [x] 必要時取得、hash/容量の二重確認、取消/失敗/再試行、共有/削除をローカルで確認。
+- [x] macOS arm64とx64/Rosettaの実compileとOS境界、親死亡時の停止を確認。
+- [x] Linux/Windows helperのクロスコンパイルと、ネイティブ製品CIの候補を準備。
+- [x] 物理Intelの実OS CI成功、未対応hostでの能力拒否。
+- [ ] Linux、Windowsの実OS CIで隔離/compileが成功。
+- [x] 新macOS製品renderer/実preload/IPC/Loaderでcache削除後も保存済みschema2作品を再読込みできる。
+- [ ] 署名後もhelperと固定hashが一致すること。署名によるバイト列変更を無視しない。現時点のローカル証拠は署名済みinstallerの受け入れを含まない。
+- [ ] 配信asset/descriptorを同じCI生成物から公開し、live取得・hash・licenseと配布容量を照合。
+- [ ] 実OSごとの容量表と残条件をIssueへ反映。#67/#103は残条件がある間openを維持。
+
+切り戻しは `TW_PLUS_DESKTOP_EXTENSION_SOURCE_BUILD=0` を明示して再起動し、必要時取得とsource jobを止める。GitHubだけ止める場合は `TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD=0`。source・作品・正常成果物・receiptを保持する。cache削除は上記の限定操作で行い、公開assetやtagを削除して切り戻さない。
+
+根拠: [Landlock仕様](https://www.kernel.org/doc/html/latest/userspace-api/landlock.html)、[MicrosoftのLPAC作成仕様](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer)、[GitHubのIntel runner仕様](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)。

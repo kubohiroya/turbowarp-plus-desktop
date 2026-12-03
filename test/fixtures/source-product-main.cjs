@@ -44,7 +44,11 @@ AbstractWindow.prototype.getWindowOptions = function () {
 const builderModule = require(path.join(product, 'src-main/standard-extension-source-build.js'));
 const builderFactory = builderModule.createStandardExtensionBuilder;
 builderModule.createStandardExtensionBuilder = options => {
-  const builder = builderFactory(options);
+  const builder = builderFactory({...options, fetchTools: async url => {
+    const descriptor = JSON.parse(fs.readFileSync(path.join(process.resourcesPath, 'standard-extension-tools', process.arch, 'descriptor.json')));
+    assert.equal(url, descriptor.download.url);
+    return new Response(fs.readFileSync(path.join(configuration.toolAssets, path.basename(url))));
+  }});
   if (!builder || configuration.liveGitHub) return builder;
   builder.resolveGitHubSnapshot = async (repository, {ref, signal}) => {
     assert.equal(repository,'kubohiroya/turbowarp-extension-template'); assert.equal(ref,'v0.13.2'); signal.throwIfAborted();
@@ -98,9 +102,11 @@ app.whenReady().then(async () => {
       await click(button('/GitHubのソースから拡張を追加|Add Extension from GitHub Source/u'));
       await wait(`Boolean(document.querySelector('input[placeholder="owner/repo"]'))`);
       const environment = await evaluate('EditorPreload.githubExtensionSource.environment()');
+      assert.equal(environment.kind, 'on-demand');
       assert.equal(environment.additionalRuntimeDownloadBytes, 0);
+      assert.ok(environment.toolDownloadBytes > 0);
       assert.equal(environment.cacheBytes, 0);
-      if (!configuration.overlays.length) await wait(`/同梱の共有ツール|Bundled shared tools/u.test(document.body.innerText)`);
+      if (!configuration.overlays.length) await wait(`/共有ビルドツール|Shared build tools/u.test(document.body.innerText)`);
       await evaluate(`(() => {
         const set = (input,value) => {Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);
           input.dispatchEvent(new Event('input',{bubbles:true}));};
@@ -131,6 +137,10 @@ app.whenReady().then(async () => {
           assert.equal(added.length, 1);
           const bytes = await evaluate(`(async()=>Array.from(new Uint8Array(await (await vm.saveProjectSb3()).arrayBuffer())))()`);
           fs.writeFileSync(path.join(root,'product-installed.sb3'),Buffer.from(bytes));
+          assert.deepEqual(await evaluate('EditorPreload.githubExtensionSource.clearTools()'), {cleared:true});
+          const clearedTools = await evaluate('EditorPreload.githubExtensionSource.environment()');
+          assert.equal(clearedTools.cacheBytes, 0);
+          assert.ok(clearedTools.toolDownloadBytes > 0);
           const Zip = require(configuration.zipModule);
           const archive = await Zip.loadAsync(Buffer.from(bytes));
           const project = JSON.parse(await archive.file('project.json').async('string'));

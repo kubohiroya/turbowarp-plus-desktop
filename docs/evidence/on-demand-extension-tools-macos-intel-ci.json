@@ -1,0 +1,70 @@
+{
+  "formatVersion": 1,
+  "date": "2026-11-29",
+  "platform": "darwin",
+  "arch": "x64",
+  "method": "native Intel GitHub-hosted runner; not Rosetta",
+  "runId": 46224637147,
+  "jobId": 141226816758,
+  "artifactId": 15295337207,
+  "headSHA": "318dc3353bee7a6ff754504a0fe05449f9457540",
+  "tests": {
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0
+  },
+  "sourceEvidenceSHA256": "35340f2ec2b2ab9b83e554a13abff30688b0491fccf1d7dbc7340a2769bfb996",
+  "capacity": {
+    "kind": "on-demand",
+    "state": "ready",
+    "payloadBytes": 23497214,
+    "additionalRuntimeDownloadBytes": 0,
+    "toolDownloadBytes": 0,
+    "cacheBytes": 23540642,
+    "temporaryDiskBytes": 33277289
+  },
+  "first": {
+    "outputBytes": 4660,
+    "sampledPeakResidentBytes": 60166144,
+    "elapsedMs": 367,
+    "cacheBytes": 23540642,
+    "temporaryDiskBytes": 33277289,
+    "inputBytes": 71940,
+    "payloadBytes": 23497214,
+    "additionalRuntimeDownloadBytes": 0,
+    "toolDownloadBytes": 9736647
+  },
+  "repeat": {
+    "outputBytes": 4660,
+    "sampledPeakResidentBytes": 52535296,
+    "elapsedMs": 254,
+    "cacheBytes": 23540642,
+    "temporaryDiskBytes": 0,
+    "inputBytes": 71940,
+    "payloadBytes": 23497214,
+    "additionalRuntimeDownloadBytes": 0,
+    "toolDownloadBytes": 0
+  },
+  "outputs": {
+    "example-extension.js": "6c77149bb4d28879c64bf98c12a9110afba1887bbb5892129e17d68da8b7e0e6",
+    "extension-manifest.json": "0e1dae3ad294b491feeb1f3ca7b8b9fa60e1eb794547e1040b3f39d8ce905b0d",
+    "example-extension.js.map": "ebbe4075a87d6e0c88c62d98b35599373162e988c2b97c85d78a33d6c721b326",
+    "extension-development.json": "057c89feee50d19f7dc8ec716e7e43b9daf586006505ce5b85a8849aa04915e7"
+  },
+  "archive": {
+    "bytes": 9736647,
+    "sha256": "107cdbfe3d864a283031d7e53666ad36f449fcd1c8e0a42e5b2bee8a96cfe8bd",
+    "url": "https://github.com/kubohiroya/turbowarp-plus-desktop/releases/download/toolchains-v1/compiler-darwin-x64-107cdbfe3d864a283031d7e53666ad36f449fcd1c8e0a42e5b2bee8a96cfe8bd.twcompiler.gz"
+  },
+  "macOSProduct": {
+    "jobId": 141226816782,
+    "passed": true,
+    "overlays": [],
+    "nativeTests": 5,
+    "legacyNativeTests": 8,
+    "denialPreservedProject": true,
+    "cacheClearedBeforeSB3Reload": true,
+    "buildReceiptAndFourArtifactsPreserved": true,
+    "reloadedAndSaved": true
+  }
+}

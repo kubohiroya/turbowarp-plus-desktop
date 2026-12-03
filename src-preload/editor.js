@@ -53,6 +53,7 @@ const localGit = {
 contextBridge.exposeInMainWorld('EditorPreload', {
   githubExtensionSource: ipcRenderer.sendSync('github-extension-source-enabled') === true ? {
     environment: () => ipcRenderer.invoke('github-extension-source-environment'),
+    clearTools: () => ipcRenderer.invoke('github-extension-source-clear-tools'),
     begin: request => ipcRenderer.invoke('github-extension-source-begin', request),
     prepare: request => ipcRenderer.invoke('github-extension-source-prepare', request),
     build: job => ipcRenderer.invoke('github-extension-source-build', job),

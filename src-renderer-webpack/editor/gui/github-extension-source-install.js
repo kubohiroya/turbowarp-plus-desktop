@@ -14,7 +14,8 @@ const codes = ['GITHUB_EXTENSION_SOURCE_BUSY', 'GITHUB_EXTENSION_SOURCE_UNAVAILA
   'GITHUB_EXTENSION_SOURCE_INVALID_REFERENCE', 'LOCAL_EXTENSION_SOURCE_LIMIT', 'LOCAL_EXTENSION_SOURCE_TIMEOUT',
   'LOCAL_EXTENSION_SOURCE_BUSY', 'LOCAL_EXTENSION_SOURCE_UNAVAILABLE', 'PROJECT_CHANGED', 'PROJECT_BUSY',
   'PROJECT_RECOVERY_REQUIRED', 'DUPLICATE_EXTENSION', 'TRUST_DENIED', 'CANCELLED'];
-const errorCode = error => codes.find(code => error?.code === code || error?.message?.includes(code)) ??
+const errorCode = error => codes.find(code => error?.code === code) ??
+  codes.find(code => new RegExp('(^|[^A-Z_])' + code + '([^A-Z_]|$)', 'u').test(error?.message ?? '')) ??
   'GITHUB_EXTENSION_SOURCE_UNAVAILABLE';
 
 export function githubSourceRequest (repository, ref) {
@@ -142,16 +143,25 @@ export function connectGitHubExtensionSourceInstall (vm, host, onChange,
       publish({phase: 'checking'});
       try {
         const info = await host.environment();
-        if (info?.formatVersion !== 1 || info.kind !== 'bundled' ||
+        if (info?.formatVersion !== 1 || !['bundled', 'on-demand'].includes(info.kind) ||
+            (info.kind === 'on-demand' && !['required', 'ready'].includes(info.state)) ||
+            (info.kind === 'on-demand' && (!Number.isSafeInteger(info.toolDownloadBytes) || info.toolDownloadBytes < 0 || info.toolDownloadBytes > 64 * 1024 * 1024)) ||
             !Number.isSafeInteger(info.payloadBytes) || info.payloadBytes < 1 || info.payloadBytes > 128 * 1024 * 1024 ||
             ['additionalRuntimeDownloadBytes', 'cacheBytes', 'temporaryDiskBytes'].some(name =>
               !Number.isSafeInteger(info[name]) || info[name] < 0)) throw invalid();
         environment = {payloadBytes: info.payloadBytes, additionalRuntimeDownloadBytes: info.additionalRuntimeDownloadBytes,
-          cacheBytes: info.cacheBytes, temporaryDiskBytes: info.temporaryDiskBytes};
+          cacheBytes: info.cacheBytes, temporaryDiskBytes: info.temporaryDiskBytes, kind: info.kind, state: info.state,
+          ...(info.kind === 'on-demand' && {toolDownloadBytes: info.toolDownloadBytes})};
         if (!current && !recoveryRequired) publish({phase: 'idle'});
       } catch (error) {
         if (!current && !recoveryRequired) publish({phase: 'error', error: errorCode(error)});
       }
+    },
+    async clearTools () {
+      if (disposed || current || recoveryRequired || typeof host.clearTools !== 'function') return;
+      publish({phase: 'checking'});
+      try { await host.clearTools(); await connection.describe(); }
+      catch (error) { if (!disposed && !current) publish({phase: 'error', error: errorCode(error)}); }
     },
     async inspect (repository, ref) {
       if (disposed || current || recoveryRequired) return;
@@ -189,6 +199,8 @@ export function connectGitHubExtensionSourceInstall (vm, host, onChange,
           if (built.status !== 'ready' || !sameSource(built.source, pinned.source)) throw invalid();
           const result = await host.result(op.job); check(op);
           op.candidate = await inspectResult(result, pinned, op.authoring.supportsSourceBuildRecords === true); check(op);
+          if (environment?.kind === 'on-demand') environment = {...environment, state: 'ready', toolDownloadBytes: 0,
+            cacheBytes: op.candidate.measurements?.cacheBytes ?? environment.cacheBytes};
           op.phase = 'ready';
           const {bytes, build, ...candidate} = op.candidate;
           publish({phase: 'ready', candidate});

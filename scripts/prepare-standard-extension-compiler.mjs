@@ -3,8 +3,10 @@ import {existsSync, realpathSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {Arch} from 'electron-builder';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import payloadTools from '../src-main/standard-extension-payload.js';
+import cacheTools from '../src-main/standard-extension-tool-cache.js';
 
 const desktop = path.resolve(import.meta.dirname, '..');
 const toolchain = '@kubohiroya/sb3-toolchain';
@@ -18,8 +20,9 @@ function packageDirectory (name, from) {
   return realpathSync(location);
 }
 
-async function prepare (arch) {
-  if (arch !== 'arm64' && arch !== 'x64') throw new Error('Unsupported macOS compiler architecture');
+async function prepare (platform, arch) {
+  if (platform !== 'darwin' || !['arm64', 'x64'].includes(arch) ||
+      (platform !== 'darwin' && arch !== 'x64')) throw new Error('Unsupported compiler target');
   const target = path.join(desktop, 'dist-standard-extension-compiler', arch);
   const root = packageDirectory(toolchain, desktop);
   const packageJSON = async dir => JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8'));
@@ -62,22 +65,59 @@ async function prepare (arch) {
     await install(manifest, root, config.dependencies[manifest]);
     if (config.dependencies['@noble/hashes']) await install('@noble/hashes', root, config.dependencies['@noble/hashes']);
     await install('rolldown', root, config.dependencies.rolldown);
-    await install('@rolldown/binding-darwin-' + arch, packageDirectory('rolldown', root), config.dependencies.rolldown);
+    const binding = `darwin-${arch}`;
+    await install('@rolldown/binding-' + binding, packageDirectory('rolldown', root), config.dependencies.rolldown);
     await cp(path.join(desktop, 'src-main/standard-extension-worker.mjs'), path.join(target, 'worker.mjs'));
     const observed = payloadTools.inspectPayload(target);
     await writeFile(path.join(target, 'compiler-lock.json'), JSON.stringify({
-      formatVersion: 1, recipe: 'turbowarp-standard-worker-v1', platform: 'darwin', arch,
+      formatVersion: 1, recipe: 'turbowarp-standard-worker-v1', platform, arch,
       electronVersion: dependencyLock.packages['node_modules/electron'].version, packages, ...observed
     }) + '\n');
+    await prepareDistribution(target);
   } catch (error) {
     await rm(target, {recursive: true, force: true});
     throw error;
   }
 }
 
-export default async function beforePack ({electronPlatformName, arch, targets}) {
-  if (electronPlatformName !== 'darwin' || targets.some(target => target.name === 'mas' || target.name === 'mas-dev')) return;
-  await prepare(Arch[arch]);
+export async function prepareDistribution (payload) {
+  const lock = JSON.parse(await readFile(path.join(payload, 'compiler-lock.json'), 'utf8'));
+  if (lock.platform !== 'darwin') throw new Error('The macOS tools PR does not enable other platforms');
+  payloadTools.verifyPayload(payload, lock.arch, lock.platform);
+  const target = path.join(desktop, 'dist-standard-extension-tools', lock.arch);
+  const assets = path.join(desktop, 'dist-standard-extension-tool-assets');
+  await rm(target, {recursive: true, force: true});
+  await mkdir(target, {recursive: true});
+  await mkdir(assets, {recursive: true});
+  const temporary = path.join(assets, `compiler-${lock.platform}-${lock.arch}.tmp`);
+  await rm(temporary, {force: true});
+  const download = await cacheTools.writeToolArchive(payload, temporary);
+  const filename = `compiler-${lock.platform}-${lock.arch}-${download.sha256}.twcompiler.gz`;
+  await cp(temporary, path.join(assets, filename));
+  await rm(temporary);
+  download.url = `https://github.com/kubohiroya/turbowarp-plus-desktop/releases/download/toolchains-v1/${filename}`;
+  const descriptor = cacheTools.validateDescriptor({formatVersion: 1, lock, download}, lock.platform, lock.arch);
+  await writeFile(path.join(target, 'descriptor.json'), JSON.stringify(descriptor) + '\n');
+  for (const [name, source] of [['source-cache-lock', 'source-cache-lock.c'], ['source-sandbox', 'source-sandbox-macos.c']]) {
+    const helper = path.join(target, name);
+    execFileSync('cc', ['-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
+      '-arch', lock.arch === 'x64' ? 'x86_64' : 'arm64', path.join(desktop, 'build', source), '-o', helper], {stdio: 'inherit'});
+    const file = name === 'source-cache-lock' ? 'cache-lock.json' : 'sandbox-lock.json';
+    await writeFile(path.join(target, file), JSON.stringify({formatVersion: 1, file: name,
+      sha256: createHash('sha256').update(await readFile(helper)).digest('hex')}) + '\n');
+  }
+  return {descriptor, filename};
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.platform === 'darwin') await prepare(process.arch);
+export default async function beforePack ({electronPlatformName, arch, targets}) {
+  if (electronPlatformName !== 'darwin') return;
+  if (targets.some(target => target.name === 'mas' || target.name === 'mas-dev')) return;
+  const {Arch} = await import('electron-builder');
+  await prepare(electronPlatformName, Arch[arch]);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] === '--package-payload' && process.argv.length === 4) await prepareDistribution(path.resolve(process.argv[3]));
+  else if (process.argv.length === 2) await prepare(process.platform, process.arch);
+  else throw new Error('Usage: prepare-standard-extension-compiler.mjs [--package-payload <trusted prepared payload>]');
+}

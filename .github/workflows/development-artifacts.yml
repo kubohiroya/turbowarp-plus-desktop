@@ -2,6 +2,17 @@ name: Desktop development artifacts
 
 on:
   workflow_dispatch:
+    inputs:
+      verification:
+        description: Verification scope
+        type: choice
+        options: [full, native, d3]
+        default: full
+      native_platform:
+        description: Native source host
+        type: choice
+        options: [all, linux, windows, intel]
+        default: all
   pull_request:
     paths:
       - '.github/workflows/development-artifacts.yml'
@@ -14,13 +25,103 @@ on:
       - 'package*.json'
       - 'scripts/**'
       - 'src-*/**'
+      - 'test/**'
       - 'webpack.config.cjs'
 
 permissions:
   contents: read
 
 jobs:
+  d3-fixture:
+    if: github.event_name == 'workflow_dispatch' && inputs.verification == 'd3'
+    uses: ./.github/workflows/d3.yml
+  native-source:
+    if: github.event_name == 'workflow_dispatch' && inputs.verification == 'native'
+    name: Native source / ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.native_platform == 'linux' && '[{"platform":"linux","runner":"ubuntu-24.04"}]' || inputs.native_platform == 'windows' && '[{"platform":"windows","runner":"windows-2025"}]' || inputs.native_platform == 'intel' && '[{"platform":"intel","runner":"macos-15-intel"}]' || '[{"platform":"linux","runner":"ubuntu-24.04"},{"platform":"windows","runner":"windows-2025"},{"platform":"intel","runner":"macos-15-intel"}]') }}
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: matrix.platform == 'windows'
+      - run: npm run prepare:source-check
+      - uses: actions/checkout@v4
+        with:
+          repository: kubohiroya/turbowarp-extension-template
+          ref: 13ff059a303963e583ca1d7a7f06ca158d05ae71
+          path: source-template
+          persist-credentials: false
+      - name: Verify the selected native source host
+        env:
+          TW_PLUS_SOURCE_PRODUCT_TEMPLATE: ${{ github.workspace }}/source-template
+        run: npm run test:source:native
+      - name: Diagnose Linux startup without changing the policy
+        if: failure() && matrix.platform == 'linux'
+        run: node scripts/diagnose-native-source.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-native-source-${{ matrix.platform }}
+          path: |
+            dist/native-source-evidence/
+            dist-standard-extension-tool-assets/
+            dist-standard-extension-tools/
+          if-no-files-found: error
+          retention-days: 14
+  source-intel:
+    if: inputs.verification != 'native' && inputs.verification != 'd3'
+    name: Native source / macOS Intel
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Configure public Git dependencies
+        run: |
+          git config --global --add url.https://github.com/.insteadOf ssh://git@github.com/
+          git config --global --add url.https://github.com/.insteadOf git@github.com:
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
+      - uses: actions/checkout@v4
+        with:
+          repository: kubohiroya/turbowarp-extension-template
+          ref: 13ff059a303963e583ca1d7a7f06ca158d05ae71
+          path: source-template
+          persist-credentials: false
+      - run: npm run prepare:extension-compiler
+      - name: Verify the actual Intel runtime and source boundary
+        env:
+          TW_PLUS_SOURCE_PRODUCT_TEMPLATE: ${{ github.workspace }}/source-template
+        run: node scripts/verify-native-source-host.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-source-darwin-x64
+          path: |
+            dist/native-source-evidence/
+            dist-standard-extension-tool-assets/
+            dist-standard-extension-tools/
+          if-no-files-found: error
+          retention-days: 14
   source-capability:
+    if: inputs.verification != 'native' && inputs.verification != 'd3'
     name: Source capability / ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -35,6 +136,7 @@ jobs:
           node-version: 26
       - run: node --test test/source-build-capability.test.js
   package:
+    if: inputs.verification != 'native' && inputs.verification != 'd3'
     name: ${{ matrix.os }} / ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -108,7 +210,7 @@ jobs:
       - name: Verify source build broker contracts
         if: matrix.os == 'linux'
         working-directory: desktop
-        run: node --test test/github-extension-source-jobs.test.js test/github-extension-source-install.test.js test/local-extension-development.test.js test/local-extension-feedback.test.js
+        run: node --test test/github-extension-source-jobs.test.js test/github-extension-source-install.test.js test/local-extension-development.test.js test/local-extension-feedback.test.js test/standard-extension-tool-cache.test.js
       - name: Install locked Editor dependencies
         working-directory: editor
         run: npm ci --no-audit --no-fund

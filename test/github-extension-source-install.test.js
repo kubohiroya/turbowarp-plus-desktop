@@ -129,6 +129,14 @@ test('cancelling before begin replies cancels only the returned owned job; busy 
   assert.equal(busy.calls.length, 0);
 });
 
+test('tool and compiler failures retain their specific code through Electron error wrappers', async t => {
+  for (const code of ['LOCAL_EXTENSION_SOURCE_BUSY', 'LOCAL_EXTENSION_SOURCE_TIMEOUT']) {
+    const s = await setup(t, {begin: async () => { throw new Error('Error invoking remote method: Error: ' + code); }});
+    await s.connection.inspect('owner/repository');
+    assert.equal(s.states.at(-1).error, code);
+  }
+});
+
 test('cancelling a build interrupts the backend before waiting for its completion', async t => {
   let reject;
   let started;
@@ -251,14 +259,19 @@ test('the input and confirmation screen renders both locales without granting pe
   new Function('require', 'module', 'exports', code)(name => {
     assert.ok(Object.hasOwn(imports, name), name); return imports[name];
   }, module, module.exports);
-  const connection = {inspect: () => assert.fail('Rendering must not fetch'), add: () => assert.fail('Rendering must not authorize'), cancel: async () => {}};
+  const connection = {inspect: () => assert.fail('Rendering must not fetch'), add: () => assert.fail('Rendering must not authorize'),
+    clearTools: () => assert.fail('Rendering must not delete tools'), cancel: async () => {}};
   for (const locale of ['ja', 'en']) {
     const render = state => renderToStaticMarkup(React.createElement(module.exports.GitHubExtensionSourceDialog,
       {locale, state, connection, onClose() {}}));
     const input = render({phase: 'idle', environment: {payloadBytes: 22000000, additionalRuntimeDownloadBytes: 0, cacheBytes: 0}});
     assert.ok(input.includes('owner/repo'));
-    assert.ok(input.includes(locale === 'ja' ? '同梱の共有ツール' : 'Bundled shared tools'));
+    assert.ok(input.includes(locale === 'ja' ? '共有ビルドツール' : 'Shared build tools'));
     assert.ok(input.includes('0 B'));
+    const tools = render({phase: 'idle', environment: {kind: 'on-demand', state: 'ready',
+      payloadBytes: 23000000, additionalRuntimeDownloadBytes: 0, cacheBytes: 23000000, temporaryDiskBytes: 32000000}});
+    assert.ok(tools.includes(locale === 'ja' ? '取得済みツールを削除' : 'Delete Downloaded Tools'));
+    assert.ok(tools.includes(locale === 'ja' ? 'ファイルの容量上限' : 'file size limit'));
     assert.ok(render({phase: 'error', error: 'GITHUB_EXTENSION_SOURCE_RATE_LIMIT'}).includes(locale === 'ja' ? '取得回数の上限' : 'request limit'));
     assert.ok(render({phase: 'error', error: 'TIMEOUT'}).includes(locale === 'ja' ? '確認の待ち時間' : 'confirmation'));
     const markup = render({phase: 'ready', candidate: {id: 'fixture', source: origin, sha256: 'b'.repeat(64), metadata: {name: 'Fixture'}}});

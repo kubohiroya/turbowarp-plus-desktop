@@ -60,7 +60,26 @@ const builtFiles = await build({
       const resources = packager.getResourcesDir(appOutDir);
       const archive = path.join(resources, 'app.asar');
       if (target === 'dmg') {
-        const compiler = path.join(resources, 'standard-extension-compiler', arch);
+        const executable = target === 'dmg' ? path.join(resources, '..', 'MacOS', packager.appInfo.productFilename) :
+          path.join(appOutDir, target === 'nsis' ? packager.appInfo.productFilename + '.exe' : 'turbowarp-plus-desktop');
+        const fuses = await getCurrentFuseWire(executable);
+        assert.equal(fuses[FuseV1Options.RunAsNode], FuseState.ENABLE, 'Headless verification requires the Node-mode fuse');
+        assert.equal(await fs.access(path.join(resources, 'standard-extension-compiler')).then(() => true, () => false), false,
+          'The product must not bundle the downloadable compiler');
+        for (const file of ['standard-extension-source-build.js', 'standard-extension-payload.js',
+          'standard-extension-tool-cache.js', 'standard-extension-cache-lock.js']) {
+          assert.deepEqual(asar.extractFile(archive, 'src-main/' + file), await fs.readFile(path.join(desktop, 'src-main', file)));
+        }
+        execFileSync(process.execPath, ['scripts/verify-native-source-host.mjs'], {cwd: desktop, stdio: 'inherit', timeout: 180_000,
+          env: {...process.env, TW_PLUS_SOURCE_BUILD_ELECTRON: executable, TW_PLUS_SOURCE_BUILD_RESOURCES: resources}});
+      }
+      if (target === 'dmg') {
+        const compiler = path.join(desktop, 'dist-standard-extension-compiler', arch);
+        const descriptor = await readJson(path.join(resources, 'standard-extension-tools', arch, 'descriptor.json'));
+        assert.equal(descriptor.lock.platform, 'darwin');
+        assert.equal(descriptor.lock.arch, arch);
+        assert.equal(await fs.access(path.join(resources, 'standard-extension-compiler')).then(() => true, () => false), false,
+          'The product must not bundle the downloadable compiler');
         const dependency = name => path.join(compiler, 'node_modules', name);
         const toolchain = dependency('@kubohiroya/sb3-toolchain');
         const binding = dependency('@rolldown/binding-darwin-' + arch);
@@ -75,7 +94,8 @@ const builtFiles = await build({
         assert.equal(fuses[FuseV1Options.RunAsNode], FuseState.ENABLE, 'The packaged compiler requires Electron Node mode');
         execFileSync(process.execPath, ['--test', 'test/local-extension-source-build.test.js'], {
           cwd: desktop,
-          env: {...process.env, TW_PLUS_SOURCE_BUILD_ELECTRON: executable, TW_PLUS_SOURCE_BUILD_RESOURCES: resources},
+          env: {...process.env, TW_PLUS_SOURCE_BUILD_ELECTRON: executable, TW_PLUS_SOURCE_BUILD_RESOURCES: resources,
+            TW_PLUS_SOURCE_BUILD_TOOL_ASSETS: path.join(desktop, 'dist-standard-extension-tool-assets')},
           stdio: 'inherit',
           timeout: 60_000
         });
@@ -111,6 +131,15 @@ await fs.mkdir(staged, {recursive: true});
 await fs.copyFile(artifact, path.join(staged, name));
 await fs.writeFile(path.join(staged, 'SHA256SUMS'), `${hash.digest('hex')}  ${name}\n`);
 await fs.copyFile(buildInfoPath, path.join(staged, 'build-info.json'));
+if (await fs.access(path.join(desktop, 'dist-standard-extension-tool-assets')).then(() => true, () => false)) {
+  await fs.cp(path.join(desktop, 'dist-standard-extension-tool-assets'), path.join(staged, 'tool-assets'), {recursive: true});
+}
+if (await fs.access(path.join(desktop, 'dist-standard-extension-tools')).then(() => true, () => false)) {
+  await fs.cp(path.join(desktop, 'dist-standard-extension-tools'), path.join(staged, 'tool-descriptors'), {recursive: true});
+}
+if (await fs.access(path.join(desktop, 'dist/native-source-evidence')).then(() => true, () => false)) {
+  await fs.cp(path.join(desktop, 'dist/native-source-evidence'), path.join(staged, 'native-source-evidence'), {recursive: true});
+}
 await fs.cp(path.join(renderer, 'notices'), path.join(staged, 'notices'), {recursive: true});
 for (const [source, name] of [
   ['LICENSE', 'LICENSE'],

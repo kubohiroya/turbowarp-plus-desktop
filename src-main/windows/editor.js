@@ -47,7 +47,8 @@ const {plusRenderer, editorPopouts, projectJSONTransfer, projectAssetTransfer, e
   gitPersonalAccessToken, gitCredentialHelper, aiAgents, mergePlanMcp, localExtensionSourceBuild, githubExtensionSourceBuild} =
   require('../../config/feature-flags');
 
-const sourceBuilder = localExtensionSourceBuild && createStandardExtensionBuilder({isPackaged: app.isPackaged});
+const sourceBuilder = localExtensionSourceBuild && createStandardExtensionBuilder({isPackaged: app.isPackaged,
+  cacheDirectory: projectProcess.dataRoot});
 const rendererDirectory = plusRenderer ? 'plus-gui' : 'gui';
 const gitEnabled = plusRenderer && !projectProcess.worker;
 const gitClientIdOverride = process.env.TW_PLUS_DESKTOP_GIT_CLIENT_ID;
@@ -859,12 +860,16 @@ class EditorWindow extends ProjectRunningWindow {
         },
         confirm: async (directory, id, mode) => {
           const ja = settings.locale?.startsWith('ja');
+          const tools = mode === 'source' && sourceBuilder?.environmentInfo();
+          const capacity = tools?.kind === 'on-demand' ? (ja ?
+            `\n\n共有ツール: ${tools.payloadBytes.toLocaleString()} bytes、今回のダウンロード: ${tools.toolDownloadBytes.toLocaleString()} bytes。取得・展開ファイルの容量上限は ${tools.temporaryDiskBytes.toLocaleString()} bytes です。` :
+            `\n\nShared tools: ${tools.payloadBytes.toLocaleString()} bytes. Required download: ${tools.toolDownloadBytes.toLocaleString()} bytes. Download and extraction files total at most ${tools.temporaryDiskBytes.toLocaleString()} bytes.`) : '';
           const result = await dialog.showMessageBox(this.window, {
             type: 'question',
             message: ja ? '開発中の拡張ブロックを自動で更新しますか？' : 'Reload development builds automatically?',
             detail: mode === 'source' ? (ja ?
-              'Desktop がこのフォルダの標準 TypeScript プロジェクトを隔離環境でビルドし、拡張ブロック ' + id + ' を作品のサンドボックスに読み込みます。ソースを保存すると自動で反映されます。\n\n' + directory :
-              'Desktop builds this folder’s standard TypeScript project in isolation and loads extension ' + id + ' into the project sandbox. Saving source changes updates it automatically.\n\n' + directory) :
+              'Desktop がこのフォルダの標準 TypeScript プロジェクトを隔離環境でビルドし、拡張ブロック ' + id + ' を作品のサンドボックスに読み込みます。ソースを保存すると自動で反映されます。' + capacity + '\n\n' + directory :
+              'Desktop builds this folder’s standard TypeScript project in isolation and loads extension ' + id + ' into the project sandbox. Saving source changes updates it automatically.' + capacity + '\n\n' + directory) :
               ja ? `拡張ブロック ${id} をサンドボックスで実行します。次のフォルダで完成した互換ビルドが、この作品に自動で反映されます。\n\n${directory}` :
               `Extension ${id} runs in the sandbox. Compatible builds completed in this folder will update this project automatically.\n\n${directory}`,
             buttons: ja ? ['キャンセル', '監視を開始'] : ['Cancel', 'Start Watching'],

@@ -1,6 +1,7 @@
 .DS_Store
 thumbs.db
 node_modules/
+/node_modules
 .idea/
 .vscode
 
@@ -8,6 +9,8 @@ node_modules/
 dist
 dist-renderer-webpack
 dist-standard-extension-compiler
+dist-standard-extension-tools
+dist-standard-extension-tool-assets
 dist-library-files
 dist-extensions
 src-renderer/packager/standalone.html

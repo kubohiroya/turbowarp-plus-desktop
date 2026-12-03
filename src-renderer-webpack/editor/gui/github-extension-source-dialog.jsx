@@ -8,9 +8,10 @@ import {formatBuildBytes} from './source-build-feedback.mjs';
 const text = locale => locale.startsWith('ja') ? {
   title: 'GitHubのソースから拡張を追加', repository: 'GitHubリポジトリ', ref: 'ブランチ・タグ・コミット',
   refHint: '省略すると現在のHEADを確認します。', inspect: 'ソースを取得してビルド',
-  intro: 'リポジトリのソースを取得し、内蔵コンパイラーでビルドします。作品への追加と実行許可は、その後に確認します。',
-  fetching: 'ソースを取得しています…', building: '確認したソースをビルドしています…',
-  checking: '利用する共有ツールを確認しています…', tools: '同梱の共有ツール', download: 'ツールの追加ダウンロード', cache: '保存したソースキャッシュ',
+  intro: 'リポジトリのソースを取得してビルドします。必要な共有ツールは初回の操作時に取得します。作品への追加と実行許可は、その後に確認します。',
+  fetching: '必要なツールを確認・取得し、ソースを取得しています…', building: '確認したソースをビルドしています…',
+  checking: '利用する共有ツールを確認しています…', tools: '共有ビルドツール', download: '必要なダウンロード', cache: '保存済みの共有ツール',
+  clearTools: '取得済みツールを削除', temporary: '取得・展開ファイルの容量上限',
   adding: '作品への追加と実行許可を確認しています…', cancelling: '取り消しています…',
   cancel: '取り消す', back: '入力に戻る', close: '閉じる', add: '作品への追加・実行許可を確認…',
   sandboxed: 'サンドボックス内で実行・作品に同梱', revision: '確認したソースのコミット', details: '検証結果の詳細',
@@ -27,9 +28,10 @@ const text = locale => locale.startsWith('ja') ? {
 } : {
   title: 'Add Extension from GitHub Source', repository: 'GitHub repository', ref: 'Branch, tag or commit',
   refHint: 'Leave blank to inspect the current HEAD.', inspect: 'Fetch Source and Build',
-  intro: 'Fetch the repository source and build it with the bundled compiler. Adding it to this project and allowing execution are confirmed afterwards.',
-  fetching: 'Fetching source…', building: 'Building the inspected source…', adding: 'Confirming the addition and execution permission…',
-  checking: 'Checking the shared build tools…', tools: 'Bundled shared tools', download: 'Additional tool download', cache: 'Saved source cache',
+  intro: 'Fetch and build the repository source. Shared tools are downloaded on the first build. Adding it to this project and allowing execution are confirmed afterwards.',
+  fetching: 'Checking or downloading the tools and fetching source…', building: 'Building the inspected source…', adding: 'Confirming the addition and execution permission…',
+  checking: 'Checking the shared build tools…', tools: 'Shared build tools', download: 'Required download', cache: 'Saved shared tools',
+  clearTools: 'Delete Downloaded Tools', temporary: 'Download and extraction file size limit',
   cancelling: 'Cancelling…', cancel: 'Cancel', back: 'Back to Input', close: 'Close', add: 'Review Addition and Execution Permission…',
   sandboxed: 'Runs in the sandbox; embedded in the project', revision: 'Inspected source commit', details: 'Verified details',
   buildRecord: 'The build record and all four artifacts are also saved in the project.',
@@ -67,7 +69,10 @@ export function GitHubExtensionSourceDialog ({locale, state, connection, onClose
     <div className={`${reviewStyles.body} ${styles.developmentBody} ${styles.developmentFeedbackBody}`}>
       <p>{t.intro}</p>
       {state.environment && <p>{t.tools}: {formatBuildBytes(state.environment.payloadBytes)} · {t.download}: {
-        formatBuildBytes(state.environment.additionalRuntimeDownloadBytes)} · {t.cache}: {formatBuildBytes(state.environment.cacheBytes)}</p>}
+        formatBuildBytes(state.environment.toolDownloadBytes ?? state.environment.additionalRuntimeDownloadBytes)} · {t.cache}: {formatBuildBytes(state.environment.cacheBytes)}
+        {state.environment.kind === 'on-demand' && <><br />{t.temporary}: {formatBuildBytes(state.environment.temporaryDiskBytes)}</>}</p>}
+      {state.environment?.kind === 'on-demand' && state.environment.cacheBytes > 0 && !candidate &&
+        <button type="button" disabled={disabled} onClick={() => { void connection.clearTools(); }}>{t.clearTools}</button>}
       {!candidate && phase !== 'added' && <form className={styles.githubSourceForm} onSubmit={event => {
         event.preventDefault(); void connection.inspect(repository, ref);
       }}>
@@ -90,8 +95,9 @@ export function GitHubExtensionSourceDialog ({locale, state, connection, onClose
         </div>}>
         <details className={styles.developmentPath}><summary>{t.details}</summary><code>{candidate.sha256}</code>
           {candidate.measurements && <div><p>{t.measurements}</p><dl>
-            {['inputBytes', 'outputBytes', 'payloadBytes', 'elapsedMs'].filter(name => candidate.measurements[name] !== undefined).map(name =>
-              <React.Fragment key={name}><dt>{({inputBytes: t.input, outputBytes: t.output, payloadBytes: t.shared, elapsedMs: t.elapsed})[name]}</dt>
+            {['inputBytes', 'outputBytes', 'payloadBytes', 'toolDownloadBytes', 'elapsedMs'].filter(name => candidate.measurements[name] !== undefined).map(name =>
+              <React.Fragment key={name}><dt>{({inputBytes: t.input, outputBytes: t.output, payloadBytes: t.shared,
+                toolDownloadBytes: t.download, elapsedMs: t.elapsed})[name]}</dt>
                 <dd>{name === 'elapsedMs' ? `${candidate.measurements[name]} ms` : formatBuildBytes(candidate.measurements[name])}</dd></React.Fragment>)}
           </dl></div>}
         </details>

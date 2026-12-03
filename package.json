@@ -9,7 +9,7 @@
   },
   "type": "commonjs",
   "scripts": {
-    "test": "node --test test/ai-agents.test.js test/editor-workbench-pin.test.js test/external-yaml-files.test.js test/local-extension-development.test.js test/local-extension-source-build.test.js test/local-extension-feedback.test.js test/github-extension-source-jobs.test.js test/github-extension-source-install.test.js test/source-build-capability.test.js test/local-editor-addon-development.test.js test/local-git.test.js test/local-git-accounts.test.js test/local-git-creation.test.js test/local-git-publication.test.js test/local-git-rename.test.js test/merge-plan-mcp.test.js test/packager-preview-patch.test.js test/project-assets.test.js test/project-folder-rename.test.js test/project-lock.test.js test/standard-renderer-save.test.js test/workspace-project-key.test.js",
+    "test": "node --test test/ai-agents.test.js test/editor-workbench-pin.test.js test/external-yaml-files.test.js test/local-extension-development.test.js test/local-extension-source-build.test.js test/local-extension-feedback.test.js test/github-extension-source-jobs.test.js test/github-extension-source-install.test.js test/source-build-capability.test.js test/standard-extension-tool-cache.test.js test/local-editor-addon-development.test.js test/local-git.test.js test/local-git-accounts.test.js test/local-git-creation.test.js test/local-git-publication.test.js test/local-git-rename.test.js test/merge-plan-mcp.test.js test/packager-preview-patch.test.js test/project-assets.test.js test/project-folder-rename.test.js test/project-lock.test.js test/standard-renderer-save.test.js test/workspace-project-key.test.js",
     "test:macos:project-process": "TW_PLUS_DESKTOP_NATIVE_TESTS=1 node --test test/project-process.macos.test.js",
     "test:macos:project-transfer": "TW_PLUS_DESKTOP_NATIVE_TESTS=1 node --test test/project-json-transfer.macos.test.js",
     "test:macos:local-git": "TW_PLUS_DESKTOP_NATIVE_TESTS=1 node --test test/local-git-panel.macos.test.js",
@@ -20,7 +20,9 @@
     "webpack:watch": "webpack --watch",
     "webpack:prod": "cross-env NODE_ENV=production webpack",
     "electron:start": "electron src-main/entrypoint.js",
-    "electron:package:dir": "electron-builder --dir"
+    "electron:package:dir": "electron-builder --dir",
+    "test:source:native": "node scripts/verify-native-source-host.mjs",
+    "prepare:source-check": "node scripts/prepare-native-source-check.mjs"
   },
   "dependencies": {
     "@kubohiroya/turbowarp-plus-editor-auth": "0.5.0",
@@ -134,13 +136,6 @@
       "allowToChangeInstallationDirectory": true
     },
     "mac": {
-      "extraResources": [
-        {
-          "from": "dist-standard-extension-compiler",
-          "to": "standard-extension-compiler",
-          "filter": ["${arch}/**/*"]
-        }
-      ],
       "artifactName": "${productName}-Setup-${version}.${ext}",
       "icon": "build/icon.icns",
       "category": "public.app-category.education",
@@ -182,6 +177,15 @@
           "description": "Scratch 1 Project",
           "role": "Editor",
           "mimeType": "application/x.scratch.sb"
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "dist-standard-extension-tools",
+          "to": "standard-extension-tools",
+          "filter": [
+            "${arch}/**/*"
+          ]
         }
       ]
     },

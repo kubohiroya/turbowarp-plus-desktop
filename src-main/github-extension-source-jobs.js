@@ -10,7 +10,7 @@ const failure = code => Object.assign(new Error(code), {code});
 const unavailable = () => failure('GITHUB_EXTENSION_SOURCE_UNAVAILABLE');
 const cancelled = () => failure('GITHUB_EXTENSION_SOURCE_CANCELLED');
 const measureNames = ['inputBytes', 'outputBytes', 'payloadBytes', 'additionalRuntimeDownloadBytes',
-  'cacheBytes', 'temporaryDiskBytes', 'sampledPeakResidentBytes', 'elapsedMs'];
+  'toolDownloadBytes', 'cacheBytes', 'temporaryDiskBytes', 'sampledPeakResidentBytes', 'elapsedMs'];
 
 function snapshotIdentity (snapshot, repository, expectedCommit) {
   if (snapshot?.source?.kind !== 'github' || snapshot.source.repository !== repository ||
@@ -34,7 +34,10 @@ function snapshotIdentity (snapshot, repository, expectedCommit) {
   const downloadBytes = snapshot.measurements?.downloadBytes;
   if (!Number.isSafeInteger(downloadBytes) || downloadBytes < 0 || downloadBytes > 16 * 1024 * 1024) throw unavailable();
   return {id, files, source: {kind: 'github', repository, commit: snapshot.source.commit},
-    measurements: {downloadBytes, inputBytes, cacheBytes: 0, temporaryDiskBytes: 0}};
+    measurements: {downloadBytes, inputBytes, cacheBytes: 0, temporaryDiskBytes: 0,
+      ...Object.fromEntries(['toolDownloadBytes', 'cacheBytes', 'temporaryDiskBytes'].filter(name =>
+        Number.isSafeInteger(snapshot.measurements?.[name]) && snapshot.measurements[name] >= 0 &&
+        snapshot.measurements[name] <= 200 * 1024 * 1024).map(name => [name, snapshot.measurements[name]]))}};
 }
 
 // This broker accepts repository identities and opaque jobs, never renderer paths, commands, headers or tokens.
@@ -79,7 +82,18 @@ function installGitHubExtensionSourceJobs (ipc, webContents, {builder, enabled =
     const names = ['payloadBytes', 'additionalRuntimeDownloadBytes', 'cacheBytes', 'temporaryDiskBytes'];
     if (names.some(name => !Number.isSafeInteger(info?.[name]) || info[name] < 0) ||
         info.payloadBytes < 1 || info.payloadBytes > 128 * 1024 * 1024) throw unavailable();
-    return {formatVersion: 1, kind: 'bundled', ...Object.fromEntries(names.map(name => [name, info[name]]))};
+    if (info.kind !== undefined && info.kind !== 'on-demand') throw unavailable();
+    if (info.kind === 'on-demand' && !['required', 'ready'].includes(info.state)) throw unavailable();
+    if (info.kind === 'on-demand' && (!Number.isSafeInteger(info.toolDownloadBytes) || info.toolDownloadBytes < 0 ||
+        info.toolDownloadBytes > 64 * 1024 * 1024)) throw unavailable();
+    return {formatVersion: 1, kind: info.kind ?? 'bundled', ...(info.state && {state: info.state}),
+      ...(info.kind === 'on-demand' && {toolDownloadBytes: info.toolDownloadBytes}),
+      ...Object.fromEntries(names.map(name => [name, info[name]]))};
+  });
+  handle('clear-tools', async (...args) => {
+    if (args.length || current || typeof builder.clearTools !== 'function') throw unavailable();
+    await builder.clearTools();
+    return {cleared: true};
   });
   const begin = request => {
     if (!request || typeof request !== 'object' || Array.isArray(request) ||
@@ -107,7 +121,9 @@ function installGitHubExtensionSourceJobs (ipc, webContents, {builder, enabled =
         return view(job);
       } catch (error) {
         if (current !== job || job.controller.signal.aborted) throw cancelled();
-        return failed(job, error?.code === 'GITHUB_EXTENSION_SOURCE_RATE_LIMIT' ? error.code : 'GITHUB_EXTENSION_SOURCE_FETCH_FAILED');
+        const code = ['GITHUB_EXTENSION_SOURCE_RATE_LIMIT', 'LOCAL_EXTENSION_SOURCE_BUSY',
+          'LOCAL_EXTENSION_SOURCE_UNAVAILABLE', 'LOCAL_EXTENSION_SOURCE_LIMIT'].includes(error?.code) ? error.code : 'GITHUB_EXTENSION_SOURCE_FETCH_FAILED';
+        return failed(job, code);
       }
     })();
     // A begun fetch outlives its IPC reply; prepare still returns the original rejection.
@@ -134,7 +150,9 @@ function installGitHubExtensionSourceJobs (ipc, webContents, {builder, enabled =
           sourceMapSHA256: build.sourceMapSHA256};
         const measured = Object.fromEntries(measureNames.filter(name => Number.isSafeInteger(result.measurements?.[name]) &&
           result.measurements[name] >= 0).map(name => [name, result.measurements[name]]));
-        job.measurements = {...measured, ...job.measurements};
+        job.measurements = {...job.measurements, ...measured,
+          toolDownloadBytes: (job.measurements.toolDownloadBytes ?? 0) + (measured.toolDownloadBytes ?? 0),
+          temporaryDiskBytes: Math.max(job.measurements.temporaryDiskBytes ?? 0, measured.temporaryDiskBytes ?? 0)};
         job.snapshot = null;
         job.status = 'ready';
         return view(job);

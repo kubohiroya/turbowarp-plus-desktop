@@ -292,3 +292,20 @@ test('environment reports bounded bundled tool capacity without fetching or expo
     info = {...info, payloadBytes: value}; assert.throws(() => invoke('environment'), unavailable);
   }
 });
+
+test('on-demand capacity and cache deletion remain purpose-specific and deny active jobs and untrusted frames', async t => {
+  let clears = 0;
+  const info = {kind: 'on-demand', state: 'required', payloadBytes: 23000000,
+    additionalRuntimeDownloadBytes: 0, toolDownloadBytes: 9500000, cacheBytes: 0, temporaryDiskBytes: 32500000};
+  const {invoke, handlers, event} = setup(t, {environmentInfo: () => info, clearTools: async () => { clears++; },
+    resolveGitHubSnapshot: async () => snapshot(), buildResult: async () => output()});
+  assert.deepEqual(invoke('environment'), {formatVersion: 1, ...info});
+  await assert.rejects(invoke('clear-tools', '/private/arbitrary'), unavailable);
+  assert.throws(() => handlers.get('github-extension-source-clear-tools')({...event, senderFrame: {url: 'https://example.test'}}), unavailable);
+  await invoke('clear-tools'); assert.equal(clears, 1);
+  const prepared = await invoke('prepare', {repository: 'outside-editor/fixture'});
+  await assert.rejects(invoke('clear-tools'), unavailable);
+  assert.equal(clears, 1);
+  await invoke('cancel', prepared.job);
+  await invoke('clear-tools'); assert.equal(clears, 2);
+});
