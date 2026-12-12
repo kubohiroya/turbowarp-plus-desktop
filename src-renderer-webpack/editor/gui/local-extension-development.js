@@ -270,6 +270,20 @@ export const connectLocalExtensionDevelopment = (vm, host, notify, onSessionsCha
         }
       }
     },
+    openSource: typeof host.openSource === 'function' ? async (token, location) => {
+      const session = sessions.get(token);
+      const diagnostic = session?.diagnostic;
+      if (!diagnostic || session.busy || !location || location.sha256 !== diagnostic.sha256 ||
+          location.file !== diagnostic.file || location.line !== diagnostic.line || location.column !== diagnostic.column) return;
+      try {
+        if (!await host.openSource(token, location)) throw new Error('LOCAL_EXTENSION_UNAVAILABLE');
+      } catch (error) {
+        if (sessions.get(token) === session && session.diagnostic === diagnostic) {
+          session.error = 'LOCAL_EXTENSION_UNAVAILABLE';
+          publishSessions();
+        }
+      }
+    } : undefined,
     stop (token) {
       return stop(token).catch(() => { if (!disposed) notify('LOCAL_EXTENSION_UNAVAILABLE'); });
     },

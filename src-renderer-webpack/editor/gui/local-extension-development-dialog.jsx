@@ -129,12 +129,12 @@ const ExtensionFrame = ({title, onCancel, children}) => {
   </Modal>;
 };
 
-export function LocalExtensionDevelopmentDialog ({locale, sessions, error, errorDiagnostics = [], errorText, adding, onClose, onAdd, onCancelAdd, sourceBuild, onToggle, onRemove, kind, renderSettings}) {
+export function LocalExtensionDevelopmentDialog ({locale, sessions, error, errorDiagnostics = [], errorText, adding, onClose, onAdd, onCancelAdd, sourceBuild, onToggle, onRemove, onOpenSource, kind, renderSettings}) {
   const DevelopmentView = sharedDevelopmentView(SecurityComponents);
   if (kind !== 'addon' && DevelopmentView) return <BuildFeedbackContext.Provider value={{sessions, locale, error, errorDiagnostics}}><DevelopmentView
     capabilities={{localDevelopment: true, sourceBuild: sourceBuild === true}}
     sessions={sessions.map(session => ({...session, execution: 'sandboxed'}))}
-    {...{locale, error, adding, onClose, onAdd, onCancelAdd, onToggle, onRemove}}
+    {...{locale, error, adding, onClose, onAdd, onCancelAdd, onToggle, onRemove, onOpenSource}}
     DialogFrame={ExtensionFrame}
   /></BuildFeedbackContext.Provider>;
   const text = {...messages(locale), ...(kind === 'addon' && addonMessages(locale))};

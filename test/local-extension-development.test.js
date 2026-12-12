@@ -34,14 +34,14 @@ async function fixture (t, extensionId = id) {
   return {root, publish, files};
 }
 
-function developmentHost (t, root) {
+function developmentHost (t, root, options = {}) {
   const contents = new EventEmitter();
   contents.mainFrame = {url: 'tw-editor://./plus-gui/gui.html'};
   contents.send = (name, value) => contents.emit(name, value);
   const handlers = new Map();
   let confirmations = 0;
   installLocalExtensionDevelopment({on() {}, handle: (name, handler) => handlers.set(name, handler)}, contents,
-    {chooseDirectory: async () => root, confirm: async () => { confirmations++; return true; }, intervalMs: 20});
+    {chooseDirectory: async () => root, confirm: async () => { confirmations++; return true; }, intervalMs: 20, ...options});
   t.after(() => contents.emit('destroyed'));
   const event = {sender: contents, senderFrame: contents.mainFrame};
   return {contents, event, handlers, confirmations: () => confirmations,
@@ -58,6 +58,79 @@ async function mappedFixture (t, source = 'src/extension.ts') {
   await fs.writeFile(selected.files.marker, JSON.stringify(marker));
   return selected;
 }
+
+async function editableFixture (t, options = {}) {
+  const selected = await mappedFixture(t);
+  const file = path.join(await fs.realpath(selected.root), 'src/extension.ts');
+  await fs.mkdir(path.dirname(file));
+  await fs.writeFile(file, '// source');
+  const opened = [];
+  const host = developmentHost(t, selected.root, {sourceEditor: async location => opened.push(location), ...options});
+  const first = await host.invoke('start');
+  host.invoke('retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, false);
+  host.invoke('retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, true);
+  const location = {sha256: first.sha256, file: 'src/extension.ts', line: 1, column: 1};
+  return {selected, file, opened, host, first, location};
+}
+
+test('source navigation opens only applied, mapped project files through the owning window', async t => {
+  const {selected, file, opened, host, first, location} = await editableFixture(t);
+  assert.equal(await host.invoke('open-source', first.session, {...location, command: 'ignored', args: ['ignored']}), true);
+  assert.deepEqual(opened, [{file, line: 1, column: 1}]);
+  const stranger = developmentHost(t, selected.root);
+  assert.equal(await stranger.invoke('open-source', first.session, location), false);
+  for (const invalid of [null, {...location, sha256: 'a'.repeat(64)},
+    ...['src/other.ts', '/private/source.ts', 'src/../private.ts', 'command:run', 'src/a.ts\nrun'].map(file => ({...location, file})),
+    ...[0, -1, 0.5, '1', Infinity, 10000000].flatMap(value => [{...location, line: value}, {...location, column: value}])]) {
+    assert.equal(await host.invoke('open-source', first.session, invalid), false);
+  }
+  assert.equal(opened.length, 1);
+  host.invoke('stop', first.session);
+  assert.equal(await host.invoke('open-source', first.session, location), false);
+  assert.equal(opened.length, 1);
+});
+
+test('source navigation without an installed IDE is unavailable', async t => {
+  const {opened, host, first, location} = await editableFixture(t, {sourceEditor: undefined});
+  assert.equal(await host.invoke('open-source', first.session, location), false);
+  assert.deepEqual(opened, []);
+});
+
+for (const change of ['missing', 'symlink', 'root']) test(`source navigation rejects a ${change} target before IDE dispatch`, async t => {
+  const {selected, file, opened, host, first, location} = await editableFixture(t);
+  if (change === 'root') {
+    await fs.rename(selected.root, selected.root + '.displaced');
+    t.after(() => fs.rm(selected.root + '.displaced', {recursive: true, force: true}));
+    await fs.mkdir(selected.root);
+  } else {
+    await fs.unlink(file);
+    if (change === 'symlink') await fs.symlink(selected.files.bundle, file);
+  }
+  await assert.rejects(host.invoke('open-source', first.session, location), {
+    code: change === 'missing' ? 'LOCAL_EXTENSION_UNAVAILABLE' : 'LOCAL_EXTENSION_BOUNDARY'
+  });
+  assert.deepEqual(opened, []);
+});
+
+test('stopping a session while source validation is pending prevents IDE dispatch', async t => {
+  const {file, opened, host, first, location} = await editableFixture(t);
+  const original = fs.open;
+  let reached;
+  const pending = new Promise(resolve => { reached = resolve; });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  t.mock.method(fs, 'open', async (...args) => {
+    const handle = await original(...args);
+    if (args[0] === file) { reached(); await gate; }
+    return handle;
+  });
+  const opening = host.invoke('open-source', first.session, location);
+  await pending;
+  host.invoke('stop', first.session);
+  release();
+  assert.equal(await opening, false);
+  assert.deepEqual(opened, []);
+});
 
 test('a development snapshot rejects partial files and references outside the selected directory', async t => {
   const {root, publish, files} = await fixture(t);

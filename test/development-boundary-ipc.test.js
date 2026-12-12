@@ -19,6 +19,8 @@ test('hidden sandboxed Editor frames keep development tokens and root changes is
     const line = stdout.split('\n').find(value => value.startsWith('DEVELOPMENT_BOUNDARY_RESULT '));
     assert.ok(line, stdout);
     const result = JSON.parse(line.slice('DEVELOPMENT_BOUNDARY_RESULT '.length));
+    assert.equal(result.sourceNavigationValidated, true);
+    assert.equal(result.noIDEProcessLaunched, true);
     assert.equal(result.windowsHidden, true);
     assert.equal(result.sandboxEnabled, true);
     assert.equal(result.contextIsolation, true);

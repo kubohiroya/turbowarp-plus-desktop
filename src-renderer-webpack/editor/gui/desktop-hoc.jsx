@@ -294,6 +294,7 @@ const DesktopHOC = function (WrappedComponent) {
             return this.localExtensions?.start(mode);
           },
           onToggle: (token, enabled) => this.localExtensions?.setEnabled(token, enabled),
+          onOpenSource: this.localExtensions?.openSource,
           onRemove: token => this.localExtensions?.stop(token)
         }
       } : null;

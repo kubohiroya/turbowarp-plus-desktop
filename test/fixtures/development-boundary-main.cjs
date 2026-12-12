@@ -18,6 +18,8 @@ protocol.registerSchemesAsPrivileged([{scheme: 'tw-editor', privileges: {standar
 async function build (directory, code) {
   const dist = path.join(directory, 'dist');
   await fs.mkdir(dist, {recursive: true});
+  await fs.mkdir(path.join(directory, 'src'), {recursive: true});
+  await fs.writeFile(path.join(directory, 'src/extension.ts'), '// source');
   const api = JSON.stringify({formatVersion: 1, id: 'fixture', blocks: [], menus: []});
   const map = JSON.stringify({version: 3, file: 'fixture.js', sources: ['src/extension.ts'], names: [], mappings: 'AAAA'});
   await fs.writeFile(path.join(dist, 'fixture.js'), code);
@@ -47,13 +49,15 @@ contextBridge.exposeInMainWorld('boundaryHost', {
   await build(other, 'other window build');
   await build(replacement, 'unapproved replacement');
   const windows = [];
+  const opened = [];
   const open = async directory => {
     const window = new BrowserWindow({show: false, focusable: false,
       webPreferences: {preload, sandbox: true, contextIsolation: true, backgroundThrottling: false}});
     windows.push(window);
     window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
     installLocalExtensionDevelopment(window.webContents.mainFrame.ipc, window.webContents,
-      {chooseDirectory: async () => directory, confirm: async () => true, intervalMs: 20});
+      {chooseDirectory: async () => directory, confirm: async () => true, intervalMs: 20,
+        sourceEditor: async location => opened.push(location)});
     await window.loadURL(origin);
     return window;
   };
@@ -70,6 +74,13 @@ contextBridge.exposeInMainWorld('boundaryHost', {
     assert.equal(await invoke(owner, 'retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, true), true);
     assert.deepEqual(await invoke(owner, 'resolve-diagnostic', first.session, first.sha256, first.sourceMapSHA256, 1, 1),
       {file: 'src/extension.ts', line: 1, column: 1});
+    const location = {sha256: first.sha256, file: 'src/extension.ts', line: 1, column: 1};
+    assert.equal(await invoke(owner, 'open-source', first.session, location), true);
+    assert.deepEqual(opened, [{file: path.join(await fs.realpath(selected), 'src/extension.ts'), line: 1, column: 1}]);
+    assert.equal(await invoke(stranger, 'open-source', first.session, location), false);
+    assert.equal(await invoke(owner, 'open-source', first.session, {...location, file: 'command:run'}), false);
+    assert.equal(await invoke(owner, 'open-source', first.session, {...location, sha256: 'a'.repeat(64)}), false);
+    assert.equal(opened.length, 1);
     assert.equal(await invoke(stranger, 'authorize', first.session, 'fixture', first.sha256), false);
     assert.equal(await invoke(stranger, 'retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, false), false);
     assert.equal(await invoke(stranger, 'resolve-diagnostic', first.session, first.sha256, first.sourceMapSHA256, 1, 1), null);
@@ -89,6 +100,8 @@ contextBridge.exposeInMainWorld('boundaryHost', {
     while (!received.stopped.length && Date.now() < deadline);
     assert.deepEqual(received.stopped, [{session: first.session, code: 'LOCAL_EXTENSION_BOUNDARY'}]);
     assert.deepEqual(received.builds, []);
+    await assert.rejects(invoke(owner, 'open-source', first.session, location), /LOCAL_EXTENSION_BOUNDARY/u);
+    assert.equal(opened.length, 1);
     assert.equal(await invoke(owner, 'authorize', first.session, 'fixture', first.sha256), false);
     assert.equal(await invoke(stranger, 'authorize', second.session, 'fixture', second.sha256), true);
     await stranger.loadURL('tw-editor://./other.html');
@@ -97,7 +110,7 @@ contextBridge.exposeInMainWorld('boundaryHost', {
     const preferences = owner.webContents.getLastWebPreferences();
     const result = {electron: process.versions.electron, windowsHidden: windows.every(window => !window.isVisible() && !window.isFocused()),
       sandboxEnabled: preferences.sandbox, contextIsolation: preferences.contextIsolation,
-      crossWindowTokensDenied: true, invalidDiagnosticsDenied: true, replacedRootStopped: true,
+      sourceNavigationValidated: true, noIDEProcessLaunched: true, crossWindowTokensDenied: true, invalidDiagnosticsDenied: true, replacedRootStopped: true,
       noReplacementBuildDelivered: true, navigationRevokedAuthority: true};
     process.stdout.write('DEVELOPMENT_BOUNDARY_RESULT ' + JSON.stringify(result) + '\n');
   } finally {
