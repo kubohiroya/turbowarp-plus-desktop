@@ -98,6 +98,12 @@ jobs:
       - name: Install locked Desktop dependencies
         working-directory: desktop
         run: npm ci --no-audit --no-fund
+      - name: Verify development session boundaries with hidden sandboxed frames
+        if: matrix.os == 'macos'
+        working-directory: desktop
+        run: |
+          node node_modules/electron/install.js
+          node --test test/development-boundary-ipc.test.js
       - uses: actions/checkout@v4
         if: matrix.os == 'macos'
         with:
