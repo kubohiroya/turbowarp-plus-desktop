@@ -158,6 +158,13 @@ TW_PLUS_DESKTOP_DATA_DIR="$profile_dir" npm run electron:start
 
 作品分離を試す場合は同じ起動コマンドに `TW_PLUS_DESKTOP_PROJECT_ISOLATION=1` を加えます。検証終了後にプロファイルを整理する場合は、全ウィンドウと起動係を閉じ、検証用として作成したディレクトリを確認してください。
 
+## コマンドライン引数と起動時の環境変数
+
+- `turbowarp-plus-desktop 作品.sb3 [作品2.sb3 …]`: 引数に渡したファイルを開きます（`--` で始まる引数と macOS の `-psn_` 引数は無視します）。すでに起動している場合は、そのアプリの新しいウィンドウで開きます。`electron:start` からは `npm run electron:start -- 作品.sb3` のように渡します。
+- `--fullscreen`: 開く作品（ファイルを渡さないときは新しいウィンドウ）を、エディターの全画面表示で始めます。OS の全画面ではありません。
+- `TW_DISABLE_UPDATE_CHECKER=1`（空でない値）: 設定にかかわらず更新の確認を行いません。配布版で更新通知が出ない環境の確認や、検証用の起動に使います。
+- `TW_PLUS_DESKTOP_DOCUMENT_CSP=1`: `tw-editor` の Editor 本体（`gui/gui.html`・`plus-gui/gui.html`）と Packager の `standalone.html` に、本体文書の Content-Security-Policy（`object-src 'none'`・`base-uri 'none'`・`frame-ancestors 'none'`、HTML の属性によるスクリプトの禁止など）と `X-Frame-Options: DENY` を付けます。既定では付けません。従来の拡張が読み込む URL のスクリプトや VM のコンパイラーの動的コードは、この方針でも動くように許可してあります。
+
 ## 上流への追従
 
 [公式 TurboWarp Desktop](https://github.com/TurboWarp/desktop) の採用コミットを記録し、更新時は `package-lock.json`、同梱資産の取得元と整合性、ライセンスを確認します。Desktop の起動、プロファイル分離、作品の読み込みと保存を採用版で再確認します。
