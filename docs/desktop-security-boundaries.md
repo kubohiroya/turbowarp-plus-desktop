@@ -40,7 +40,7 @@
 
 ## macOS の回帰テスト
 
-[開発手順](../README.md) に従って Plus renderer と Electron を準備する。テストは固定 Editor の checkout にインストールした Playwright を使用する。
+[開発手順](../README.ja.md) に従って Plus renderer と Electron を準備する。テストは固定 Editor の checkout にインストールした Playwright を使用する。
 
 ```sh
 expected=$(git ls-remote --exit-code https://github.com/kubohiroya/turbowarp-plus-editor.git refs/heads/main | cut -f1)
