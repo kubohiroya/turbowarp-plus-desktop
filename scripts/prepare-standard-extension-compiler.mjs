@@ -35,6 +35,8 @@ async function prepare (arch) {
     packages[name] = {version, integrity: entries[0].integrity};
   };
   if (config.version !== desktopConfig.devDependencies[toolchain]) throw new Error('Compiler pin differs from the install');
+  const typescriptVersion = config.dependencies?.typescript;
+  if (!typescriptVersion) throw new Error('The pinned Toolchain must declare TypeScript');
 
   await rm(target, {recursive: true, force: true});
   const modules = path.join(target, 'node_modules');
@@ -61,6 +63,7 @@ async function prepare (arch) {
     for (const file of ['package.json', 'LICENSE', 'dist']) await cp(path.join(root, file), path.join(localToolchain, file), {recursive: true});
     await install(manifest, root, config.dependencies[manifest]);
     if (config.dependencies['@noble/hashes']) await install('@noble/hashes', root, config.dependencies['@noble/hashes']);
+    await install('typescript', root, typescriptVersion);
     await install('rolldown', root, config.dependencies.rolldown);
     await install('@rolldown/binding-darwin-' + arch, packageDirectory('rolldown', root), config.dependencies.rolldown);
     await cp(path.join(desktop, 'src-main/standard-extension-worker.mjs'), path.join(target, 'worker.mjs'));

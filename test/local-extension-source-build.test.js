@@ -226,6 +226,7 @@ test('the packaged compiler builds the standard profile from a bounded snapshot'
         docsURI: 'https://example.com/', blockIconURI: 'data:image/svg+xml;base64,PHN2Zy8+'}),
       'src/block-definitions.json': JSON.stringify({extensionName: 'Compiler fixture',
         blocks: [{opcode: 'value', blockType: 'REPORTER', text: 'value'}]}),
+      'src/globals.d.ts': 'declare const Scratch: {extensions: {register(extension: unknown): void}};',
       'src/index.ts': 'const value: number = 41; Scratch.extensions.register({value});',
       'vite.config.ts': 'throw new Error("Project Vite config must never run");'
     };
@@ -261,6 +262,14 @@ test('the packaged compiler builds the standard profile from a bounded snapshot'
     assert.equal(result.measurements.additionalRuntimeDownloadBytes, 0);
     assert.equal(JSON.stringify(result.receipt).includes(root), false);
     const workerFile = path.join(resources, 'standard-extension-compiler', process.arch, 'worker.mjs');
+    const payload = JSON.parse(await fs.readFile(path.join(path.dirname(workerFile), 'compiler-lock.json'), 'utf8'));
+    assert.ok(payload.packages.typescript, 'The bundle must include TypeScript');
+    await fs.writeFile(path.join(root, 'src/index.ts'), 'const value: number = "invalid"; Scratch.extensions.register({value});');
+    await assert.rejects(compile(), error => {
+      assert.equal(error.code, 'LOCAL_EXTENSION_SOURCE_FAILED');
+      assert.deepEqual(error.diagnostics, [{code: 'TYPE_ERROR', file: 'src/index.ts', line: 1, column: 7}]);
+      return true;
+    });
     const originalWorker = await fs.readFile(workerFile);
     try {
       await fs.writeFile(workerFile, Buffer.concat([originalWorker, Buffer.from('\n// modified after preparation\n')]));
