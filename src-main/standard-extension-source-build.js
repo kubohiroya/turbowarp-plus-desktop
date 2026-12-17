@@ -27,10 +27,14 @@ async function readSourceSnapshot ({root, identity}, signal, readFile) {
     return stat;
   };
   const same = (a, b) => a.ino === b.ino && a.dev === b.dev;
+  const verifyRoot = async () => {
+    if (!same(identity, await checkDirectory(root))) throw boundary();
+  };
   const add = async name => {
     signal.throwIfAborted();
     if (name.length > 256 || files.size === 128) throw limit();
-    const bytes = await readFile(path.join(root, name), Math.min(MiB, 4 * MiB - size), 'LOCAL_EXTENSION_SOURCE_LIMIT');
+    const bytes = await readFile(path.join(root, name), Math.min(MiB, 4 * MiB - size),
+      'LOCAL_EXTENSION_SOURCE_LIMIT', verifyRoot);
     size += bytes.length;
     files.set(name, bytes);
   };
@@ -48,10 +52,10 @@ async function readSourceSnapshot ({root, identity}, signal, readFile) {
     }
     if (!same(before, await checkDirectory(name))) throw boundary();
   };
-  if (!same(identity, await checkDirectory(root))) throw boundary();
+  await verifyRoot();
   for (const name of ['extension-build.json', 'package.json', 'pnpm-lock.yaml']) await add(name);
   await walk('src', 0);
-  if (!same(identity, await checkDirectory(root))) throw boundary();
+  await verifyRoot();
   const hash = createHash('sha256');
   for (const name of Array.from(files.keys()).sort()) {
     hash.update(name).update('\0').update(createHash('sha256').update(files.get(name)).digest());

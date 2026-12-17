@@ -20,7 +20,7 @@ const directory = async name => {
   return stat;
 };
 
-const readFile = async (name, limit, limitCode = 'LOCAL_EXTENSION_INCOMPLETE') => {
+const readFile = async (name, limit, limitCode = 'LOCAL_EXTENSION_INCOMPLETE', verifyRoot) => {
   const stat = await fs.lstat(name);
   if (!stat.isFile() || await fs.realpath(name) !== name) throw failure('LOCAL_EXTENSION_BOUNDARY');
   const handle = await fs.open(name, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
@@ -31,6 +31,8 @@ const readFile = async (name, limit, limitCode = 'LOCAL_EXTENSION_INCOMPLETE') =
     if (before.nlink === 0 || !sameFile(stat, before)) throw failure('LOCAL_EXTENSION_INCOMPLETE');
     if (before.size > limit) throw failure(limitCode);
     if (before.size < 1 && limitCode === 'LOCAL_EXTENSION_INCOMPLETE') throw failure(limitCode);
+    // Opening a file must not authorize a root substituted since the snapshot check.
+    if (verifyRoot) await verifyRoot();
     const bytes = Buffer.alloc(before.size);
     const {bytesRead} = await handle.read(bytes, 0, bytes.length, 0);
     const after = await handle.stat();
@@ -92,11 +94,15 @@ const readCompletedBuild = async read => {
 };
 
 const readSnapshot = async ({root, identity}) => {
-  if (!sameFile(identity, await directory(root))) throw failure('LOCAL_EXTENSION_BOUNDARY');
+  const verifyRoot = async () => {
+    if (!sameFile(identity, await directory(root))) throw failure('LOCAL_EXTENSION_BOUNDARY');
+  };
+  await verifyRoot();
   const dist = path.join(root, 'dist');
   const distIdentity = await directory(dist);
-  const snapshot = await readCompletedBuild((name, limit) => readFile(path.join(dist, name), limit));
-  if (!sameFile(identity, await directory(root))) throw failure('LOCAL_EXTENSION_BOUNDARY');
+  const snapshot = await readCompletedBuild((name, limit) =>
+    readFile(path.join(dist, name), limit, 'LOCAL_EXTENSION_INCOMPLETE', verifyRoot));
+  await verifyRoot();
   if (!sameFile(distIdentity, await directory(dist))) throw failure('LOCAL_EXTENSION_INCOMPLETE');
   return snapshot;
 };

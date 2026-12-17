@@ -7,6 +7,7 @@ const path = require('node:path');
 const {setTimeout: delay} = require('node:timers/promises');
 const {test} = require('node:test');
 const {installLocalExtensionDevelopment, openDirectory, readDevelopmentBuild, readDevelopmentFile} = require('../src-main/local-extension-development');
+const {readSourceSnapshot} = require('../src-main/standard-extension-source-build');
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const id = 'fixture';
@@ -33,6 +34,31 @@ async function fixture (t, extensionId = id) {
   return {root, publish, files};
 }
 
+function developmentHost (t, root) {
+  const contents = new EventEmitter();
+  contents.mainFrame = {url: 'tw-editor://./plus-gui/gui.html'};
+  contents.send = (name, value) => contents.emit(name, value);
+  const handlers = new Map();
+  let confirmations = 0;
+  installLocalExtensionDevelopment({on() {}, handle: (name, handler) => handlers.set(name, handler)}, contents,
+    {chooseDirectory: async () => root, confirm: async () => { confirmations++; return true; }, intervalMs: 20});
+  t.after(() => contents.emit('destroyed'));
+  const event = {sender: contents, senderFrame: contents.mainFrame};
+  return {contents, event, handlers, confirmations: () => confirmations,
+    invoke: (name, ...args) => handlers.get('local-extension-' + name)(event, ...args)};
+}
+
+async function mappedFixture (t, source = 'src/extension.ts') {
+  const selected = await fixture(t);
+  await selected.publish('mapped build');
+  const map = Buffer.from(JSON.stringify({version: 3, file: 'fixture.js', sources: [source], names: [], mappings: 'AAAA'}));
+  await fs.writeFile(selected.files.map, map);
+  const marker = JSON.parse(await fs.readFile(selected.files.marker));
+  marker.sourceMap = {file: 'fixture.js.map', sha256: sha256(map)};
+  await fs.writeFile(selected.files.marker, JSON.stringify(marker));
+  return selected;
+}
+
 test('a development snapshot rejects partial files and references outside the selected directory', async t => {
   const {root, publish, files} = await fixture(t);
   await publish('first');
@@ -46,6 +72,154 @@ test('a development snapshot rejects partial files and references outside the se
   await fs.symlink(other, files.bundle, 'file');
   await assert.rejects(readDevelopmentBuild(directory), {code: 'LOCAL_EXTENSION_BOUNDARY'});
 });
+
+for (const [mode, phase] of [['artifact', 'dist'], ['artifact', 'dist/extension-development.json'],
+  ['source', 'package.json'], ['source', 'src']]) test(
+  `a ${mode} root replaced before ${phase} is rejected before reading replacement files`, async t => {
+  const selected = await fixture(t);
+  const replacement = await fixture(t);
+  await selected.publish('approved build');
+  await replacement.publish('unapproved replacement');
+  if (mode === 'source') for (const target of [selected, replacement]) {
+    await fs.mkdir(path.join(target.root, 'src'));
+    await fs.writeFile(path.join(target.root, 'extension-build.json'), JSON.stringify({settings: 'src/settings.json'}));
+    await fs.writeFile(path.join(target.root, 'package.json'), '{}');
+    await fs.writeFile(path.join(target.root, 'pnpm-lock.yaml'), 'lockfileVersion: 9');
+    await fs.writeFile(path.join(target.root, 'src/settings.json'), JSON.stringify({id, unsandboxed: false}));
+  }
+  const directory = await openDirectory(selected.root);
+  const displaced = selected.root + '.displaced';
+  t.after(() => fs.rm(displaced, {recursive: true, force: true}));
+  const lstat = fs.lstat.bind(fs);
+  let replaced = false;
+  t.mock.method(fs, 'lstat', async (name, ...args) => {
+    const trigger = path.join(directory.root, phase);
+    if (!replaced && name === trigger) {
+      await fs.rename(selected.root, displaced);
+      await fs.rename(replacement.root, selected.root);
+      replaced = true;
+    }
+    return lstat(name, ...args);
+  });
+  const open = fs.open.bind(fs);
+  let replacementReads = 0;
+  t.mock.method(fs, 'open', async (name, ...args) => {
+    const handle = await open(name, ...args);
+    if (replaced && name.startsWith(directory.root + path.sep)) {
+      const read = handle.read.bind(handle);
+      handle.read = (...readArgs) => { replacementReads++; return read(...readArgs); };
+    }
+    return handle;
+  });
+  const read = mode === 'source' ? readSourceSnapshot(directory, new AbortController().signal, readDevelopmentFile) :
+    readDevelopmentBuild(directory);
+  await assert.rejects(read, {code: 'LOCAL_EXTENSION_BOUNDARY'});
+  assert.equal(replaced, true);
+  assert.equal(replacementReads, 0);
+});
+
+for (const replacementKind of ['directory', 'symlink']) test(
+  `watching stops when the selected root becomes a different ${replacementKind}`, {timeout: 3000}, async t => {
+    const selected = await fixture(t);
+    const replacement = await fixture(t);
+    await selected.publish('approved build');
+    await replacement.publish('unapproved replacement');
+    const host = developmentHost(t, selected.root);
+    const first = await host.invoke('start');
+    const updates = [];
+    host.contents.on('local-extension-build', build => updates.push(build));
+    const stopped = once(host.contents, 'local-extension-stopped');
+    const displaced = selected.root + '.displaced';
+    t.after(() => fs.rm(displaced, {recursive: true, force: true}));
+    await fs.rename(selected.root, displaced);
+    if (replacementKind === 'symlink') await fs.symlink(replacement.root, selected.root, 'dir');
+    else await fs.rename(replacement.root, selected.root);
+    assert.deepEqual(await stopped, [{session: first.session, code: 'LOCAL_EXTENSION_BOUNDARY'}]);
+    assert.deepEqual(updates, []);
+    assert.equal(host.invoke('authorize', first.session, id, first.sha256), false);
+    await assert.rejects(host.invoke('set-enabled', first.session, true), {code: 'LOCAL_EXTENSION_BOUNDARY'});
+    assert.equal(Buffer.from(first.bytes).toString(), 'approved build');
+    assert.equal(host.confirmations(), 1);
+  });
+
+test('another valid Editor window cannot use, pause or discard the owner session token', {timeout: 3000}, async t => {
+  const selected = await mappedFixture(t);
+  const other = await fixture(t);
+  await other.publish('another window build');
+  const owner = developmentHost(t, selected.root);
+  const stranger = developmentHost(t, other.root);
+  const first = await owner.invoke('start');
+  const second = await stranger.invoke('start');
+  assert.notEqual(first.session, second.session);
+  assert.equal(owner.invoke('retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, false), true);
+  assert.equal(owner.invoke('retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, true), true);
+  assert.equal(stranger.invoke('authorize', first.session, id, first.sha256), false);
+  assert.equal(stranger.invoke('retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, false), false);
+  assert.equal(stranger.invoke('resolve-diagnostic', first.session, first.sha256, first.sourceMapSHA256, 1, 1), null);
+  await assert.rejects(stranger.invoke('set-enabled', first.session, false), {code: 'LOCAL_EXTENSION_UNAVAILABLE'});
+  stranger.invoke('stop', first.session);
+  assert.equal(owner.invoke('authorize', first.session, id, first.sha256), true);
+  assert.equal(stranger.invoke('authorize', second.session, id, second.sha256), true);
+  assert.throws(() => owner.handlers.get('local-extension-stop')(stranger.event, first.session),
+    {code: 'LOCAL_EXTENSION_UNAVAILABLE'});
+  assert.equal(owner.invoke('authorize', first.session, id, first.sha256), true);
+  assert.equal(owner.confirmations(), 1);
+  assert.equal(stranger.confirmations(), 1);
+});
+
+test('diagnostic input cannot turn a source map into a URL, absolute path or command', async t => {
+  for (const source of ['../../outside.ts', '/tmp/outside.ts', 'file:///tmp/outside.ts', 'https://example.test/a.ts',
+    'src/../outside.ts', 'src/%2e%2e/outside.ts', 'src/evil;globalThis.probe=true.ts', 'src/evil\nname.ts',
+    'src\\outside.ts']) {
+    const selected = await mappedFixture(t, source);
+    await assert.rejects(readDevelopmentBuild(await openDirectory(selected.root)), {code: 'LOCAL_EXTENSION_DESCRIPTOR'});
+  }
+  const external = await mappedFixture(t, '[external]');
+  const host = developmentHost(t, external.root);
+  const first = await host.invoke('start');
+  assert.equal(host.invoke('retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, false), true);
+  assert.equal(host.invoke('retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, true), true);
+  assert.equal(host.invoke('resolve-diagnostic', first.session, first.sha256, first.sourceMapSHA256, 1, 1), null);
+});
+
+test('diagnostic coordinates and source identities are bounded before resolving an applied map', async t => {
+  const selected = await mappedFixture(t);
+  const host = developmentHost(t, selected.root);
+  const first = await host.invoke('start');
+  assert.equal(host.invoke('retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, false), true);
+  assert.equal(host.invoke('retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, true), true);
+  const resolve = (session, sha, map, line, column) => host.invoke('resolve-diagnostic', session, sha, map, line, column);
+  assert.deepEqual(resolve(first.session, first.sha256, first.sourceMapSHA256, 1, 1),
+    {file: 'src/extension.ts', line: 1, column: 1});
+  for (const invalid of [0, -1, 0.5, '1', null, {}, NaN, Infinity, Number.MAX_SAFE_INTEGER]) {
+    assert.equal(resolve(first.session, first.sha256, first.sourceMapSHA256, invalid, 1), null);
+    assert.equal(resolve(first.session, first.sha256, first.sourceMapSHA256, 1, invalid), null);
+  }
+  assert.equal(resolve(first.session, 'a'.repeat(64), first.sourceMapSHA256, 1, 1), null);
+  assert.equal(resolve(first.session, first.sha256, 'b'.repeat(64), 1, 1), null);
+  assert.equal(resolve('other-session', first.sha256, first.sourceMapSHA256, 1, 1), null);
+  const url = host.contents.mainFrame.url;
+  host.contents.mainFrame.url = 'https://example.test/plus-gui/gui.html';
+  assert.throws(() => resolve(first.session, first.sha256, first.sourceMapSHA256, 1, 1),
+    {code: 'LOCAL_EXTENSION_UNAVAILABLE'});
+  host.contents.mainFrame.url = url;
+});
+
+for (const end of ['stop', 'navigation', 'crash', 'destroy']) test(
+  `a token and its applied diagnostics cannot be reused after ${end}`, async t => {
+    const selected = await mappedFixture(t);
+    const host = developmentHost(t, selected.root);
+    const first = await host.invoke('start');
+    assert.equal(host.invoke('retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, false), true);
+    assert.equal(host.invoke('retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, true), true);
+    if (end === 'stop') host.invoke('stop', first.session);
+    if (end === 'navigation') host.contents.emit('did-start-navigation', {isMainFrame: true, isSameDocument: false});
+    if (end === 'crash') host.contents.emit('render-process-gone');
+    if (end === 'destroy') host.contents.emit('destroyed');
+    assert.equal(host.invoke('authorize', first.session, id, first.sha256), false);
+    assert.equal(host.invoke('retain-diagnostics', first.session, first.sha256, first.sourceMapSHA256, false), false);
+    assert.equal(host.invoke('resolve-diagnostic', first.session, first.sha256, first.sourceMapSHA256, 1, 1), null);
+  });
 
 test('a development snapshot verifies its optional map without exposing its contents', async t => {
   const {root, publish, files} = await fixture(t);
