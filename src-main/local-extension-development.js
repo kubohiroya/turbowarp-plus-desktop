@@ -148,7 +148,7 @@ const readDevelopmentBuild = async target => (await readSnapshot(target)).build;
 const matchBuild = (snapshot, sha256, sourceMapSHA256) =>
   snapshot?.sha256 === sha256 && snapshot.sourceMapSHA256 === sourceMapSHA256;
 
-function installLocalExtensionDevelopment (ipc, webContents, {chooseDirectory, confirm, sourceBuilder, intervalMs = 350}) {
+function installLocalExtensionDevelopment (ipc, webContents, {chooseDirectory, confirm, sourceBuilder, sourceEditor, intervalMs = 350}) {
   const leases = new Map();
   let opening = null;
   const trusted = event => event.sender === webContents && event.senderFrame === webContents.mainFrame &&
@@ -250,6 +250,7 @@ function installLocalExtensionDevelopment (ipc, webContents, {chooseDirectory, c
     current.timer.unref();
   };
   ipc.on('local-extension-development-enabled', event => { event.returnValue = trusted(event); });
+  ipc.on('local-extension-source-navigation-enabled', event => { event.returnValue = trusted(event) && typeof sourceEditor === 'function'; });
   const handle = (name, operation) => ipc.handle('local-extension-' + name, (event, ...args) => {
     if (!trusted(event)) throw failure('LOCAL_EXTENSION_UNAVAILABLE');
     return operation(...args);
@@ -332,6 +333,30 @@ function installLocalExtensionDevelopment (ipc, webContents, {chooseDirectory, c
     } catch {
       return null;
     }
+  });
+  handle('open-source', async (session, location) => {
+    const current = leases.get(session);
+    const applied = current?.applied;
+    if (typeof sourceEditor !== 'function' || !applied || !location ||
+        location.sha256 !== applied.sha256 || !coordinate(location.line) || !coordinate(location.column) ||
+        typeof location.file !== 'string' || !projectSource.test(location.file) ||
+        !applied.sourceMapPayload?.sources.includes(location.file)) return false;
+    const {root, identity} = current.directory;
+    const verifyRoot = async () => {
+      if (!sameFile(identity, await directory(root))) throw failure('LOCAL_EXTENSION_BOUNDARY');
+    };
+    const file = path.join(root, location.file);
+    try {
+      await verifyRoot();
+      await readFile(file, 1024 * 1024, 'LOCAL_EXTENSION_SOURCE_LIMIT', verifyRoot);
+      await verifyRoot();
+    } catch (error) {
+      throw failure(['LOCAL_EXTENSION_BOUNDARY', 'LOCAL_EXTENSION_SOURCE_LIMIT'].includes(error.code) ?
+        error.code : 'LOCAL_EXTENSION_UNAVAILABLE');
+    }
+    if (leases.get(session) !== current || current.applied !== applied) return false;
+    await sourceEditor({file, line: location.line, column: location.column});
+    return true;
   });
   handle('set-enabled', async (session, enabled) => {
     const current = leases.get(session);

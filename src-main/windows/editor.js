@@ -33,6 +33,7 @@ const {installMergePlanMcp} = require('../merge-plan-mcp-ipc');
 const {createCredentialStore} = require('../local-git/credential-store');
 const {installEditorGit, isTrustedEditorGitEvent} = require('../local-git/editor-ipc');
 const {installLocalExtensionDevelopment} = require('../local-extension-development');
+const {createVSCodeSourceEditor} = require('../development-source-editor');
 const {createStandardExtensionBuilder} = require('../standard-extension-source-build');
 const {installGitHubExtensionSourceJobs} = require('../github-extension-source-jobs');
 const isTestRunWindow = details => details.frameName === 'tw-plus-test-run' && details.url === 'about:blank' && !details.postBody;
@@ -44,7 +45,8 @@ const {createGitCredentialHelper} = require('../local-git/git-credential-helper'
 const {PERSONAL_TOKEN} = require('../local-git/service');
 const {installEditorPopouts, isReservedPopout} = require('./editor-popouts');
 const {plusRenderer, editorPopouts, projectJSONTransfer, projectAssetTransfer, externalYaml,
-  gitPersonalAccessToken, gitCredentialHelper, aiAgents, mergePlanMcp, localExtensionSourceBuild, githubExtensionSourceBuild} =
+  gitPersonalAccessToken, gitCredentialHelper, aiAgents, mergePlanMcp, localExtensionSourceBuild,
+  localExtensionSourceNavigation, githubExtensionSourceBuild} =
   require('../../config/feature-flags');
 
 const sourceBuilder = localExtensionSourceBuild && createStandardExtensionBuilder({isPackaged: app.isPackaged});
@@ -849,6 +851,7 @@ class EditorWindow extends ProjectRunningWindow {
       });
       installLocalExtensionDevelopment(this.ipc, this.window.webContents, {
         sourceBuilder,
+        sourceEditor: localExtensionSourceNavigation ? createVSCodeSourceEditor({userDirectory: app.getPath('home')}) : undefined,
         chooseDirectory: async () => {
           const ja = settings.locale?.startsWith('ja');
           const result = await dialog.showOpenDialog(this.window, {

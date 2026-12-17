@@ -110,6 +110,8 @@ test('the renderer reports the applied digest with runtime diagnostics and drops
   const listeners = {};
   const updates = [];
   const requests = [];
+  const opened = [];
+  let rejectOpen;
   const first = {session: 'lease', id: 'fixture', sha256: 'a'.repeat(64), sourceMapSHA256: 'b'.repeat(64),
     bytes: Buffer.from('// first'), directory: '/chosen', mode: 'artifact'};
   const second = {...first, sha256: 'c'.repeat(64), sourceMapSHA256: 'd'.repeat(64), bytes: Buffer.from('// second')};
@@ -128,6 +130,7 @@ test('the renderer reports the applied digest with runtime diagnostics and drops
     start: async () => first,
     stop: async () => {},
     retainDiagnostics: async () => true,
+    openSource: (token, location) => new Promise((_resolve, reject) => { opened.push({token, location}); rejectOpen = reject; }),
     resolveDiagnostic: (...args) => new Promise(resolve => { requests.push({args, resolve}); }),
     ...Object.fromEntries(['Build', 'Artifacts', 'Stopped'].map(name => ['on' + name, callback => {
       listeners[name] = callback;
@@ -151,11 +154,19 @@ test('the renderer reports the applied digest with runtime diagnostics and drops
   await flush();
   assert.deepEqual(current().diagnostic, {...location, sha256: first.sha256});
 
+  await connection.openSource(first.session, {...current().diagnostic, line: 999});
+  assert.equal(opened.length, 0);
+  const opening = connection.openSource(first.session, current().diagnostic);
+  assert.deepEqual(opened, [{token: first.session, location: {...location, sha256: first.sha256}}]);
+
   runtimeError(first, 85);
   listeners.Build(second);
   await flush();
   assert.equal(current().appliedDigest, second.sha256);
   assert.equal(current().diagnostic, null);
+  rejectOpen(new Error('old IDE failure'));
+  await opening;
+  assert.equal(current().error, null);
   const updateCount = updates.length;
   requests[1].resolve(location);
   await flush();
@@ -167,6 +178,10 @@ test('the renderer reports the applied digest with runtime diagnostics and drops
   requests[2].resolve(location);
   await flush();
   assert.deepEqual(current().diagnostic, {...location, sha256: second.sha256});
+  const failed = connection.openSource(second.session, current().diagnostic);
+  rejectOpen(new Error('IDE unavailable'));
+  await failed;
+  assert.equal(current().error, 'LOCAL_EXTENSION_UNAVAILABLE');
   connection.dispose();
 });
 
@@ -221,6 +236,7 @@ test('the shared dialog frame keeps feedback associated with each source session
     './source-build-feedback.mjs': await feedback()
   });
   const onToggle = () => assert.fail('Rendering must not change a session');
+  const onOpenSource = () => assert.fail('Rendering must not launch an IDE');
   const sessions = [
     {token: 'failed', id: 'first', directory: '/first', mode: 'source', buildError: 'LOCAL_EXTENSION_SOURCE_FAILED',
       buildDiagnostics: [{code: 'PARSE_ERROR', file: 'src/first.ts', line: 2, column: 4}],
@@ -229,7 +245,7 @@ test('the shared dialog frame keeps feedback associated with each source session
     {token: 'artifact', id: 'artifact', directory: '/artifact', mode: 'artifact', measurements: {inputBytes: 999}}
   ];
   for (const locale of ['ja', 'en']) {
-    const markup = renderToStaticMarkup(React.createElement(LocalExtensionDevelopmentDialog, {locale, sessions, onToggle}));
+    const markup = renderToStaticMarkup(React.createElement(LocalExtensionDevelopmentDialog, {locale, sessions, onToggle, onOpenSource}));
     assert.ok(markup.includes('Shared development controls'));
     const first = /data-feedback-session="failed"[^>]*>([\s\S]*?)<\/section>/.exec(markup)?.[1];
     const second = /data-feedback-session="ok"[^>]*>([\s\S]*?)<\/section>/.exec(markup)?.[1];
@@ -239,6 +255,7 @@ test('the shared dialog frame keeps feedback associated with each source session
     assert.ok(!first.includes('0 B'), 'Unknown measurements must not be shown as zero');
     assert.ok(markup.includes(locale === 'ja' ? '前回の正常ビルド' : 'Last successful build'));
     assert.equal(sharedProps.onToggle, onToggle);
+    assert.equal(sharedProps.onOpenSource, onOpenSource);
     assert.deepEqual(sharedProps.sessions.map(session => session.execution), ['sandboxed', 'sandboxed', 'sandboxed']);
   }
 });
