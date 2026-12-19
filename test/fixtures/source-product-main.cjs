@@ -58,6 +58,9 @@ const EditorWindow = require(path.join(product, 'src-main/windows/editor.js'));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 app.whenReady().then(async () => {
   const editor = new EditorWindow(null, false);
+  // The workspace hub needs a focused document to grant editing in this offscreen renderer.
+  editor.window.webContents.debugger.attach();
+  await editor.window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', {enabled: true});
   editor.window.webContents.on('console-message', (_event, level, message) => {
     if (level >= 2) fs.appendFileSync(path.join(root, 'product-console.log'), message + '\n');
   });

@@ -42,7 +42,8 @@ if (oldEditor) {
 }
 assert.equal(buildInfo.editorRevision, oldEditor ?? pin, 'The product must use the current pinned Editor');
 const loader = buildInfo.familyNotices.packages.find(name => name.startsWith('@kubohiroya/turbowarp-extension-loader@'));
-const expectedBuildRecords = loader?.endsWith('@0.18.0') || loader?.endsWith('@0.18.1') || loader?.endsWith('@0.18.2');
+const expectedBuildRecords = ['0.18.0', '0.18.1', '0.18.2', '0.19.2']
+    .some(version => loader === `@kubohiroya/turbowarp-extension-loader@${version}`);
 assert.ok(loader?.endsWith('@0.17.0') || expectedBuildRecords, 'Update the verifier for an unverified Loader contract');
 const overlays = [];
 for (const name of ['config/feature-flags.js', 'src-main/standard-extension-source-build.js',
