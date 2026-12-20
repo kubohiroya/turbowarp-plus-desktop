@@ -14,6 +14,8 @@ on:
       - 'package*.json'
       - 'scripts/**'
       - 'src-*/**'
+      - 'test/local-git-panel.macos.test.js'
+      - 'test/editor-popouts-app.js'
       - 'webpack.config.cjs'
 
 permissions:
@@ -136,6 +138,12 @@ jobs:
           npm run fetch
           npm run webpack:prod
           npm run webpack:plus -- ../editor ../scratch-gui
+      - name: Verify Git file permissions and the local Git panel without showing windows
+        if: matrix.os == 'macos'
+        working-directory: desktop
+        env:
+          TW_PLUS_TEST_EDITOR_CHECKOUT: ${{ github.workspace }}/editor
+        run: npm run test:macos:local-git
       - name: Install Wine for the NSIS uninstaller build
         if: matrix.target == 'nsis'
         run: |
