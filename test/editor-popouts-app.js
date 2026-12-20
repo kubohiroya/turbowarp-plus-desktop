@@ -1,6 +1,8 @@
 const {app, dialog} = require('electron');
 
-app.setActivationPolicy('accessory');
+app.setActivationPolicy('prohibited');
+app.dock?.hide();
+app.focus = () => {};
 app.setPath('userData', process.env.TW_PLUS_DESKTOP_DATA_DIR);
 
 if (process.env.TW_PLUS_TEST_OFFLINE === '1') {
