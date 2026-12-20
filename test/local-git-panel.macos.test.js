@@ -154,6 +154,10 @@ test('the Plus renderer protects Git metadata and can commit and switch branches
       });
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Emulation.setFocusEmulationEnabled', {enabled: true});
+      // Keep the File label and the Git panel visible on small CI displays.
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: 1440, height: 900, deviceScaleFactor: 1, mobile: false
+      });
       // The folder service captures the picker on startup.
       await page.reload();
       await page.waitForFunction(() => Boolean(window.vm?.runtime.getTargetForStage()), null, {timeout: 90000});
