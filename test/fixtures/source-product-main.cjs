@@ -95,10 +95,16 @@ app.whenReady().then(async () => {
       const button = pattern => `Array.from(document.querySelectorAll('button')).find(value => ${pattern}.test(value.textContent))`;
       await wait(`Boolean(window.vm?.runtime?.targets?.length)`);
       await evaluate(`(async()=>{vm.stopAll(); await vm.saveProjectSb3(); const value=await vm.toJSON(); window.sourceTestOriginal = typeof value === "string" ? JSON.parse(value) : value; return true;})()`);
-      await wait(`Boolean(${button('/⚙️/u')})`);
-      await click(button('/⚙️/u'));
-      await wait(`Boolean(${button('/GitHubのソースから拡張を追加|Add Extension from GitHub Source/u')})`);
-      await click(button('/GitHubのソースから拡張を追加|Add Extension from GitHub Source/u'));
+      // The workspace can take DOM focus during startup and close the menu.
+      // Only reopen a collapsed menu. Never repeat the command itself.
+      const sourceItem = button('/GitHubのソースから拡張を追加|Add Extension from GitHub Source/u');
+      await wait(`(() => {
+        if (${sourceItem}) return true;
+        const trigger = ${button('/⚙️/u')};
+        if (trigger?.getAttribute('aria-expanded') === 'false') trigger.click();
+        return false;
+      })()`);
+      await click(sourceItem);
       await wait(`Boolean(document.querySelector('input[placeholder="owner/repo"]'))`);
       const environment = await evaluate('EditorPreload.githubExtensionSource.environment()');
       assert.equal(environment.additionalRuntimeDownloadBytes, 0);
