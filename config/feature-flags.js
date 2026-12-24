@@ -31,5 +31,8 @@ exports.localExtensionSourceBuild = exports.plusRenderer && process.env.TW_PLUS_
 // Source navigation launches a fixed external IDE only after an explicit startup opt-in.
 exports.localExtensionSourceNavigation = exports.plusRenderer && !process.mas &&
   process.env.TW_PLUS_DESKTOP_EXTENSION_SOURCE_NAVIGATION === '1';
+// Editing an embedded document in VS Code. On by default; `TW_PLUS_DESKTOP_EXTERNAL_EDITOR=0` turns it off.
+// The Mac App Store sandbox cannot start another application's command.
+exports.externalEditor = exports.plusRenderer && !process.mas && process.env.TW_PLUS_DESKTOP_EXTERNAL_EDITOR !== '0';
 // GitHub source builds follow the host capability by default; an explicit zero disables them.
 exports.githubExtensionSourceBuild = exports.localExtensionSourceBuild && process.env.TW_PLUS_DESKTOP_GITHUB_EXTENSION_SOURCE_BUILD !== '0';
