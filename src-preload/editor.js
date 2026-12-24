@@ -50,6 +50,12 @@ const localGit = {
   disconnect: () => ipcRenderer.invoke('local-git-disconnect')
 };
 
+const externalEditor = async (name, argument) => {
+  const result = await ipcRenderer.invoke(`external-editor-${name}`, argument);
+  if (result.error) throw new Error(result.error);
+  return result.value;
+};
+
 contextBridge.exposeInMainWorld('EditorPreload', {
   githubExtensionSource: ipcRenderer.sendSync('github-extension-source-enabled') === true ? {
     environment: () => ipcRenderer.invoke('github-extension-source-environment'),
@@ -156,6 +162,14 @@ contextBridge.exposeInMainWorld('EditorPreload', {
     open: () => ipcRenderer.invoke('open-external-yaml'),
     save: (id, revision, source) => ipcRenderer.invoke('save-external-yaml', id, revision, source),
     close: id => ipcRenderer.invoke('close-external-yaml', id)
+  } : null,
+  // Opens a working copy of an embedded document in VS Code. Paths and the application stay in the main process.
+  externalEditor: ipcRenderer.sendSync('external-editor-enabled') === true ? {
+    config: () => externalEditor('config'),
+    open: input => externalEditor('open', input),
+    reopen: id => externalEditor('reopen', id),
+    read: id => externalEditor('read', id),
+    close: id => externalEditor('close', id)
   } : null,
   projectJSONTransfer: ipcRenderer.sendSync('project-json-transfer-enabled') === true,
   projectAssetTransfer: ipcRenderer.sendSync('project-asset-transfer-enabled') === true ? {

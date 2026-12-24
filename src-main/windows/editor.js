@@ -27,6 +27,7 @@ const {isSB3} = require('../project-lock');
 const {workspaceProjectKey} = require('../workspace-project-key');
 const {validDockviewLayout, validDockviewKey} = require('../dockview-layout-store');
 const {ExternalYamlFiles} = require('../external-yaml-files');
+const {createExternalEditorStore, installExternalEditor} = require('../external-editor');
 const {createAgentStore, createAiAgents} = require('../ai-agents');
 const {createProjectFolderRename} = require('../project-folder-rename');
 const {installMergePlanMcp} = require('../merge-plan-mcp-ipc');
@@ -46,10 +47,11 @@ const {PERSONAL_TOKEN} = require('../local-git/service');
 const {installEditorPopouts, isReservedPopout} = require('./editor-popouts');
 const {plusRenderer, editorPopouts, projectJSONTransfer, projectAssetTransfer, externalYaml,
   gitPersonalAccessToken, gitCredentialHelper, aiAgents, mergePlanMcp, localExtensionSourceBuild,
-  localExtensionSourceNavigation, githubExtensionSourceBuild} =
+  localExtensionSourceNavigation, githubExtensionSourceBuild, externalEditor} =
   require('../../config/feature-flags');
 
 const sourceBuilder = localExtensionSourceBuild && createStandardExtensionBuilder({isPackaged: app.isPackaged});
+const externalEditorSessions = createExternalEditorStore();
 const rendererDirectory = plusRenderer ? 'plus-gui' : 'gui';
 const gitEnabled = plusRenderer && !projectProcess.worker;
 const gitClientIdOverride = process.env.TW_PLUS_DESKTOP_GIT_CLIENT_ID;
@@ -753,6 +755,11 @@ class EditorWindow extends ProjectRunningWindow {
         void yaml.closeAll().catch(error => console.error(error.message));
       });
     }
+    installExternalEditor(this.ipc, this.window.webContents, {
+      enabled: externalEditor,
+      trusted: event => isTrustedEditorGitEvent(event, this.window.webContents),
+      getSessions: externalEditorSessions
+    });
     this.ipc.on('project-folder-rename-enabled', event => {
       event.returnValue = isTrustedEditorGitEvent(event, this.window.webContents);
     });
