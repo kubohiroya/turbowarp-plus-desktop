@@ -62,12 +62,18 @@ test('two real loopback proxies send with their own GitHub credentials and survi
   const remote='https://github.com/owner/repo.git';
   const sa=await pool.authorizeRepository(a,remote,true),sb=await pool.authorizeRepository(b,remote,true);
   assert.notEqual(sa.connection.proxyOrigin,sb.connection.proxyOrigin);assert.equal(sa.account.login,'alice');assert.equal(sb.account.login,'bob');
+  const selector = session => require('node:crypto').createHash('sha256').update(session.bearer).digest('hex');
+  assert.equal((await pool.authorizePublication(selector(sb),remote,7)).account.login,'bob');
+  assert.equal((await pool.authorizePublication(selector(sa),remote,7)).account.login,'alice');
   const read=async session=>fetch(session.connection.proxyOrigin+'/v1/git/owner/repo.git/info/refs?service=git-upload-pack',
     {headers:{Origin:EDITOR_ORIGIN,Authorization:'Bearer '+session.bearer}});
   const push=await fetch(sb.connection.proxyOrigin+'/v1/git/owner/repo.git/git-receive-pack',{method:'POST',body:'x',
     headers:{Origin:EDITOR_ORIGIN,Authorization:'Bearer '+sb.bearer,'Content-Type':'application/x-git-receive-pack-request','Git-Push-Id':randomUUID()}});
   assert.equal(push.status,200);await push.text();assert.equal(sent.at(-1),'Basic '+Buffer.from('x-access-token:ghu_device_2').toString('base64'));
-  await pool.disconnect(b);const response=await read(sa);assert.equal(response.status,200);await response.text();
+  await pool.disconnect(b);
+  await assert.rejects(pool.authorizePublication(selector(sb),remote,7),{code:'FORBIDDEN'});
+  assert.equal((await pool.authorizePublication(selector(sa),remote,7)).account.login,'alice');
+  const response=await read(sa);assert.equal(response.status,200);await response.text();
   assert.equal(sent.at(-1),'Basic '+Buffer.from('x-access-token:ghu_device_1').toString('base64'));
 });
 

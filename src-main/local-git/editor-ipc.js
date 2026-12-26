@@ -26,7 +26,7 @@ function installEditorGit (ipc, webContents, {
     return isTrustedEditorGitEvent(event, webContents);
   }
 
-  installEditorGitAccounts(ipc, webContents, {clientId, githubApi, confirmRepository: confirmPairRepository}, trusted);
+  const authorizeAccount = installEditorGitAccounts(ipc, webContents, {clientId, githubApi, confirmRepository: confirmPairRepository}, trusted);
 
   async function getService (start) {
     if (!active && start) {
@@ -89,15 +89,19 @@ function installEditorGit (ipc, webContents, {
   const publicationEnabled = Boolean(clientId && publication);
   ipc.on('local-git-publication-enabled', event => { event.returnValue = publicationEnabled && trusted(event); });
   if (publicationEnabled) {
-    const adapter = createDesktopPublication({...publication, async authorize (remote, repositoryId) {
-      return (await getService(false))?.authorizePublication(remote, repositoryId) ?? null;
+    const adapter = id => createDesktopPublication({...publication, async authorize (remote, repositoryId) {
+      const primary = await getService(false);
+      if (id === undefined) return primary?.authorizePublication(remote, repositoryId) ?? null;
+      if (typeof id !== 'string' || !/^[a-f0-9]{64}$/u.test(id)) throw new GitServiceError(403, 'FORBIDDEN');
+      if (primary?.matchesPublicationSession(id)) return primary.authorizePublication(remote, repositoryId, id);
+      return authorizeAccount(id, remote, repositoryId);
     }});
-    handle('publication-capabilities', adapter.capabilities);
-    handle('publication-repository', adapter.repository);
-    handle('publication-stack-parent', adapter.stackParent);
-    handle('publication-enqueue', adapter.enqueue);
-    handle('publication-get', adapter.get);
-    handle('publication-advance', adapter.advance);
+    handle('publication-capabilities', adapter().capabilities);
+    handle('publication-repository', (remote, id) => adapter(id).repository(remote));
+    handle('publication-stack-parent', (remote, number, id) => adapter(id).stackParent(remote, number));
+    handle('publication-enqueue', (intent, id) => adapter(id).enqueue(intent));
+    handle('publication-get', (target, id) => adapter(id).get(target));
+    handle('publication-advance', (target, id) => adapter(id).advance(target));
   }
   handle('auth-methods', async remote => {
     if (hasGitCredentialHelper && remote !== undefined && await gitCredentialHelper.available(parseRemote(remote))) {

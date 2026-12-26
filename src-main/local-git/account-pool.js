@@ -49,6 +49,15 @@ function createGitAccountPool (options, start = startDesktopGit) {
     async authorizeRepository (id, remote, write = false, review = false) {
       return (await get(id)).createSession(remote, write, review);
     },
+    async authorizePublication (id, remote, repositoryId) {
+      for (const [slot, pending] of slots) {
+        const service = await pending;
+        if (!closed && slots.get(slot) === pending && service.matchesPublicationSession(id)) {
+          return service.authorizePublication(remote, repositoryId, id);
+        }
+      }
+      throw new GitServiceError(403, 'FORBIDDEN');
+    },
     async getSession (id) { return (await get(id)).getSession(); },
     disconnect,
     async close () {
@@ -82,5 +91,6 @@ function installEditorGitAccounts (ipc, webContents, options, trusted) {
   });
   webContents.on('render-process-gone', close);
   webContents.once('destroyed', close);
+  return (id, remote, repositoryId) => pool.authorizePublication(id, remote, repositoryId);
 }
 module.exports = {createGitAccountPool, installEditorGitAccounts};

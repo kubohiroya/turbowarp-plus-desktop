@@ -50,6 +50,16 @@ const localGit = {
   disconnect: () => ipcRenderer.invoke('local-git-disconnect')
 };
 
+// Capture the session per dialog. Changing the representative must not redirect an existing job.
+const publicationFor = id => ({
+  capabilities: () => ipcRenderer.invoke('local-git-publication-capabilities'),
+  repository: remote => ipcRenderer.invoke('local-git-publication-repository', remote, id),
+  stackParent: (remote, number) => ipcRenderer.invoke('local-git-publication-stack-parent', remote, number, id),
+  enqueue: intent => ipcRenderer.invoke('local-git-publication-enqueue', intent, id),
+  get: target => ipcRenderer.invoke('local-git-publication-get', target, id),
+  advance: target => ipcRenderer.invoke('local-git-publication-advance', target, id)
+});
+
 const externalEditor = async (name, argument) => {
   const result = await ipcRenderer.invoke(`external-editor-${name}`, argument);
   if (result.error) throw new Error(result.error);
@@ -127,12 +137,11 @@ contextBridge.exposeInMainWorld('EditorPreload', {
     disconnect: () => ipcRenderer.invoke('local-git-creation-disconnect')
   } : null,
   localGitPublication: ipcRenderer.sendSync('local-git-publication-enabled') === true ? {
-    capabilities: () => ipcRenderer.invoke('local-git-publication-capabilities'),
-    repository: remote => ipcRenderer.invoke('local-git-publication-repository', remote),
-    stackParent: (remote, number) => ipcRenderer.invoke('local-git-publication-stack-parent', remote, number),
-    enqueue: intent => ipcRenderer.invoke('local-git-publication-enqueue', intent),
-    get: target => ipcRenderer.invoke('local-git-publication-get', target),
-    advance: target => ipcRenderer.invoke('local-git-publication-advance', target)
+    ...publicationFor(),
+    forSession: id => {
+      if (typeof id !== 'string' || !/^[a-f0-9]{64}$/u.test(id)) throw new Error('FORBIDDEN');
+      return publicationFor(id);
+    }
   } : null,
   ...(ipcRenderer.sendSync('editor-popouts-enabled') === true && {
     reservePopout: (kind, ticket) => ipcRenderer.sendSync('reserve-editor-popout', kind, ticket)
