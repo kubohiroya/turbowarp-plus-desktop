@@ -25,6 +25,9 @@ async function startDesktopGit ({
   let tokenReauthRequired = false;
   let authOperation = null;
 
+  const publicationSessionId = selected => createHash('sha256').update(selected.public.bearer).digest('hex');
+  const matchesPublicationSession = id => Boolean(session && publicationSessionId(session) === id);
+
   function expired (selected) {
     if (selected.public.expiresAt > now()) return false;
     selected.pushIds.clear();
@@ -390,11 +393,13 @@ async function startDesktopGit ({
       };
       return publicSession;
     },
-    /** Main-process capability. Publication never receives a normal renderer bearer as authority. */
-    async authorizePublication (remoteUrl, repositoryId) {
+    matchesPublicationSession,
+    /** The selector only routes the request. Check the actual session again before granting access. */
+    async authorizePublication (remoteUrl, repositoryId, expectedSessionId) {
       const selected = session;
       const remote = parseRemote(remoteUrl);
       if (closed || !clientId || localToken || !selected?.write || expired(selected) ||
+          (expectedSessionId !== undefined && !matchesPublicationSession(expectedSessionId)) ||
           (repositoryId !== undefined && repositoryId !== selected.repository.id) || !sameRemote(remote, selected.remote)) {
         throw new GitServiceError(403, 'FORBIDDEN');
       }
@@ -412,7 +417,7 @@ async function startDesktopGit ({
       if (selected !== session || expired(selected) || verified.id !== selected.repository.id) {
         throw new GitServiceError(403, 'FORBIDDEN');
       }
-      const pushSessionId = createHash('sha256').update(selected.public.bearer).digest('hex');
+      const pushSessionId = publicationSessionId(selected);
       return {repositoryId: verified.id, accessToken, account, signal, pushSessionId};
     },
     getSession () {

@@ -199,3 +199,75 @@ test('publication capability setup and IPC allow only the configured Plus Editor
   await assert.rejects(handles.get('local-git-publication-advance')(child, target), {message: 'GIT_UNAVAILABLE'});
   await assert.rejects(handles.get('local-git-publication-stack-parent')(child, remote, 11), {message: 'GIT_UNAVAILABLE'});
 });
+
+test('the Editor preload binds publication to the selected GitHub App slot and never falls back', async t => {
+  const github = fakeGitHub();
+  t.mock.method(globalThis, 'fetch', github.request);
+  const directory = await fs.mkdtemp(path.join(tmpdir(), 'tw-desktop-slot-'));
+  t.after(() => fs.rm(directory, {recursive: true, force: true}));
+  const ipc = new EventEmitter();
+  const handles = new Map();
+  ipc.handle = (name, handler) => handles.set(name, handler);
+  const contents = new EventEmitter();
+  const frame = contents.mainFrame = {url: 'tw-editor://./plus-gui/gui.html'};
+  const event = {sender: contents, senderFrame: frame};
+  let prompts = 0;
+  installEditorGit(ipc, contents, {clientId, confirmPairRepository: async () => true, publication: {
+    contract, capabilities: [...all, 'stacks'], request: github.request,
+    journal: createPublicationJournal({directory, clientId, safeStorage: fakeStorage, platform: 'darwin'}),
+    async confirm (approved, login) {
+      assert.equal(login, 'fixture');
+      assert.equal(approved.commitOid, commitOid);
+      return ++prompts > 1;
+    }
+  }});
+  const ipcRenderer = {
+    sendSync (name) {
+      const request = {...event};
+      ipc.emit(name, request);
+      return request.returnValue;
+    },
+    invoke: (name, ...args) => handles.get(name)(event, ...args),
+    on () {}
+  };
+  const exposed = {};
+  const code = await fs.readFile(require.resolve('../src-preload/editor.js'), 'utf8');
+  require('node:vm').runInNewContext(code, {
+    require: name => {
+      assert.equal(name, 'electron');
+      return {contextBridge: {exposeInMainWorld: (key, value) => { exposed[key] = value; }}, ipcRenderer, webFrame: {}};
+    },
+    window: {addEventListener () {}}, document: {addEventListener () {}}, navigator: {userAgent: ''}, console, Error, URL, process: {}
+  });
+  const {localGitAccounts: accounts, localGitPublication: publication} = exposed.EditorPreload;
+  const slot = await accounts.create();
+  t.after(() => accounts.disconnect(slot));
+  await accounts.begin(slot);
+  await accounts.finish(slot);
+  const select = async write => {
+    const session = await accounts.authorizeRepository(slot, remote, write);
+    return createHash('sha256').update(session.bearer).digest('hex');
+  };
+  const key = await select(true);
+  const denied = {message: 'FORBIDDEN'};
+  await assert.rejects(publication.repository(remote), denied);
+  const bound = publication.forSession(key);
+  await assert.rejects(publication.forSession('a'.repeat(64)).enqueue(intent), denied);
+  assert.equal(prompts, 0);
+  await assert.rejects(bound.repository('https://github.com/fixture/other.git'), denied);
+  await assert.rejects(bound.get({...target, repositoryId: 8}), denied);
+  assert.deepEqual(await bound.repository(remote), {repositoryId: 7});
+  assert.equal((await bound.stackParent(remote, 11)).number, 11);
+  assert.equal(await bound.enqueue(intent), null);
+  assert.equal(await bound.get(target), null);
+  assert.equal((await bound.enqueue(intent)).status, 'queued');
+  assert.equal((await bound.advance(target)).pushSessionId, key);
+  const readOnly = publication.forSession(await select(false));
+  await assert.rejects(readOnly.repository(remote), denied);
+  await assert.rejects(bound.advance(target), denied);
+  const refreshed = publication.forSession(await select(true));
+  assert.equal((await refreshed.get(target)).status, 'queued');
+  await accounts.disconnect(slot);
+  await assert.rejects(refreshed.get(target), denied);
+  assert.deepEqual(github.writes, []);
+});
