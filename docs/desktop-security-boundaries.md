@@ -38,6 +38,8 @@
 
 作品フォルダの改名（`EditorPreload.projectFolderRename`、[#681](https://github.com/kubohiroya/turbowarp-plus-editor/issues/681)）も、Renderer からパスを受け取らない。main が OS のフォルダ選択で利用者に対象を選ばせ（これが確認になる）、選ばれたフォルダの名前が Renderer の伝えた今の名前と一致するときだけ、同じ親フォルダの中で新しい名前に変える。新しい名前は保存用の別名の規則（英数字・`-`・`_`・`.`、100 文字まで）に限り、既にある名前やホームフォルダ・ルートは断る。改名後は古いハンドルが使えなくなるので、Editor は利用者に新しいフォルダを開き直してもらう。
 
+作品フォルダのファイルを OS の既定のアプリで開く操作（`EditorPreload.openProjectFile`）も、Renderer からはフォルダ内の相対パス、サイズ、更新日時だけを受け取る。Electron は、Renderer がフォルダを読むときの権限確認で、利用者が選んだ（またはドロップした）フォルダのパスを main に伝える。main はそのフォルダの中に実在し、サイズと更新日時が一致する通常ファイルだけを開く。リンクは実体の場所と名前で判断する。開く種類は画像・音・動画・テキスト・PDF の一覧（[project-file-opener.js](../src-main/project-file-opener.js)）に限り、スクリプト、実行形式、書庫、拡張子のないファイルは開かない。権限確認にはウィンドウの情報がないため、フォルダの記録は editor のウィンドウで共有する。既定で有効。`TW_PLUS_DESKTOP_OPEN_PROJECT_FILE=0` で止める。
+
 ## macOS の回帰テスト
 
 [開発手順](../README.ja.md) に従って Plus renderer と Electron を準備する。テストは固定 Editor の checkout にインストールした Playwright を使用する。

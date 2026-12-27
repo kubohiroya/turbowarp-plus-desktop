@@ -30,6 +30,7 @@ const {ExternalYamlFiles} = require('../external-yaml-files');
 const {createExternalEditorStore, installExternalEditor} = require('../external-editor');
 const {createAgentStore, createAiAgents} = require('../ai-agents');
 const {createProjectFolderRename} = require('../project-folder-rename');
+const {projectFiles} = require('../frameless-permissions');
 const {installMergePlanMcp} = require('../merge-plan-mcp-ipc');
 const {createCredentialStore} = require('../local-git/credential-store');
 const {installEditorGit, isTrustedEditorGitEvent} = require('../local-git/editor-ipc');
@@ -48,7 +49,7 @@ const {PERSONAL_TOKEN} = require('../local-git/service');
 const {installEditorPopouts, isReservedPopout} = require('./editor-popouts');
 const {plusRenderer, editorPopouts, projectJSONTransfer, projectAssetTransfer, externalYaml,
   gitPersonalAccessToken, gitCredentialHelper, aiAgents, mergePlanMcp, localExtensionSourceBuild,
-  localExtensionSourceNavigation, githubExtensionSourceBuild, externalEditor} =
+  localExtensionSourceNavigation, githubExtensionSourceBuild, externalEditor, openProjectFile} =
   require('../../config/feature-flags');
 
 const sourceBuilder = localExtensionSourceBuild && createStandardExtensionBuilder({isPackaged: app.isPackaged});
@@ -761,6 +762,15 @@ class EditorWindow extends ProjectRunningWindow {
       trusted: event => isTrustedEditorGitEvent(event, this.window.webContents),
       getSessions: externalEditorSessions
     });
+    this.ipc.on('open-project-file-enabled', event => {
+      event.returnValue = openProjectFile && isTrustedEditorGitEvent(event, this.window.webContents);
+    });
+    if (openProjectFile) {
+      this.ipc.handle('open-project-file', (event, file) => {
+        if (!isTrustedEditorGitEvent(event, this.window.webContents)) throw new Error('FORBIDDEN');
+        return projectFiles.open(file);
+      });
+    }
     this.ipc.on('project-folder-rename-enabled', event => {
       event.returnValue = isTrustedEditorGitEvent(event, this.window.webContents);
     });
