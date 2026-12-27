@@ -147,6 +147,8 @@ Install the App on a verification repository and approve it, allowing read of Me
 
 Create a commit with the Editor's "File" → "Save and commit", and enter the content from "Create / check PR" on that row. By default Desktop keeps approvals and progress in memory without accessing Keychain for publication records. Quitting discards progress. Commits and GitHub PRs remain, so check GitHub before registering again.
 
+Before sending, check the repository and account at the top of the confirmation window. Read the commit, PR target and merge decision in order. “Send and create PR” leaves the base branch unchanged. “Create and allow auto-merge” authorizes a merge without another prompt once the displayed conditions are met. Expand Technical details for full branch names and commit IDs.
+
 To resume after quitting, select “Save an encrypted record of this publication on this device” when approving. Only that publication uses the OS key store (Keychain on Mac) to protect the account name, approved content and progress. After restarting, choose Restore to read it. Declining restoration or a storage failure stops processing.
 
 The Editor pushes a dedicated PR branch, and Desktop advances the queue after confirming that it matches the approved commit. To resume work, connect to GitHub and open "Create / check PR" for the same commit.
