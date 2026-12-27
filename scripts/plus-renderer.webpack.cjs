@@ -48,13 +48,13 @@ const oldEntry = '<script src="index.js" onerror="webpackScriptError(event)"></s
 if (!template.includes(oldEntry)) throw new Error('Desktop addon settings template has changed');
 
 config.entry['desktop-addon-settings'] = path.join(addons, 'index.jsx');
-config.entry['test-frame'] = path.join(editor, 'site/test-run/frame.ts');
-config.plugins.push(new HtmlWebpackPlugin({chunks: ['test-frame'], filename: 'test-frame.html', title: 'Test'}));
 config.plugins.push(new HtmlWebpackPlugin({
   chunks: ['desktop-addon-settings'],
   filename: 'addons.html',
   templateContent: template.replace(oldEntry, '')
 }));
+// The page below allows its script by hash. Webpack 5 would shorten that script and break the match.
+config.optimization.minimizeOptions = {...config.optimization.minimizeOptions, html: false};
 const addonFrame = path.join(gui, 'editor-addon-runtime-frame.js');
 config.plugins.push(new HtmlWebpackPlugin({
   filename: 'editor-addon-runtime.html',

@@ -131,7 +131,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Prepare the pinned GUI
         working-directory: scratch-gui
-        run: node scripts/prepublish.mjs
+        shell: bash
+        run: if [ -f scripts/prepublish.mjs ]; then node scripts/prepublish.mjs; fi
       - name: Build the Desktop assets and renderers
         working-directory: desktop
         run: |
