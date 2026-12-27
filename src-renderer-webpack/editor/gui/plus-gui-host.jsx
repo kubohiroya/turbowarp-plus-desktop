@@ -11,9 +11,6 @@ import styles from './desktop-settings-menu.css';
 
 export * from '@tw-plus/pinned-gui-host';
 
-// Desktop has its own menu and keeps the same menu-bar layout as the legacy About button.
-export const ProjectInfoMenu = undefined;
-
 function DesktopSettingsMenu () {
   const menu = React.useContext(DesktopSettingsMenuContext);
   const [open, setOpen] = React.useState(null);
