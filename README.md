@@ -145,7 +145,11 @@ TW_PLUS_DESKTOP_GIT_PUBLICATION_MODULE_DIR=/absolute/path/to/editor-git/dist npm
 
 Install the App on a verification repository and approve it, allowing read of Metadata and read and write of Contents and Pull requests. To look up issues, allow read of Issues, and to also verify creating and closing them, allow read and write. For checking CI, add read of Checks and Commit statuses. Use an existing CI workflow, enable squash merge, and set up the target branch's protection rules with the required checks and reviews. [PR and asynchronous merge API](https://docs.github.com/en/rest/pulls/pulls) · [Issue API](https://docs.github.com/en/rest/issues/issues) · [Checks API](https://docs.github.com/en/rest/checks/runs) · [Commit statuses API](https://docs.github.com/en/rest/commits/statuses)
 
-Create a commit with the Editor's "File" → "Save and commit", and enter the content from "Create / check PR" on that row. The PR content and the scope of operations approved on Desktop's confirmation screen are saved encrypted with the OS protection feature. The Editor pushes a dedicated PR branch, and Desktop advances the queue after confirming that it matches the approved commit. To resume work, connect to GitHub and open "Create / check PR" for the same commit.
+Create a commit with the Editor's "File" → "Save and commit", and enter the content from "Create / check PR" on that row. By default Desktop keeps approvals and progress in memory without accessing Keychain for publication records. Quitting discards progress. Commits and GitHub PRs remain, so check GitHub before registering again.
+
+To resume after quitting, select “Save an encrypted record of this publication on this device” when approving. Only that publication uses the OS key store (Keychain on Mac) to protect the account name, approved content and progress. After restarting, choose Restore to read it. Declining restoration or a storage failure stops processing.
+
+The Editor pushes a dedicated PR branch, and Desktop advances the queue after confirming that it matches the approved commit. To resume work, connect to GitHub and open "Create / check PR" for the same commit.
 
 On real GitHub, verify in order, in an approved verification repository, the push, PR creation, waiting for CI, checking the merge result and, if selected, closing the issue.
 

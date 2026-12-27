@@ -39,7 +39,10 @@ function publicationCapabilities (configured) {
 }
 
 function createPublicationJournal ({clientId, ...options}) {
-  return createEncryptedGitJournal({...options, folder: 'github-publication', identity: clientId,
+  // These maps live in the main process and are shared by all windows of this app instance.
+  const memory = new Map();
+  const encrypted = new Map();
+  const disk = createEncryptedGitJournal({...options, folder: 'github-publication', identity: clientId,
     validKey: key => key.length <= 512,
     maxRecordBytes: 512 * 1024,
     encode: (record, key) => ({version: 1, clientId, key, record}),
@@ -51,6 +54,31 @@ function createPublicationJournal ({clientId, ...options}) {
       return value.record;
     }
   });
+  return {
+    exclusive: disk.exclusive,
+    async read (key, login, requestRestore) {
+      if (memory.has(key)) return {...structuredClone(memory.get(key)), storage: 'memory'};
+      if (encrypted.has(key) && encrypted.get(key) !== login) throw denied();
+      if (!encrypted.has(key)) {
+        // Probe only file metadata. Never treat a locked or unreadable job as a fresh publication.
+        if (!await disk.has(key)) return null;
+        if (await requestRestore?.() !== true) throw new GitServiceError(403, 'RESTORE_DECLINED');
+      }
+      const record = await disk.read(key);
+      if (!record) throw new GitServiceError(503, 'STORAGE_FAILURE');
+      if (record.login !== login) throw denied();
+      encrypted.set(key, login);
+      return {...record, storage: 'encrypted'};
+    },
+    async write (key, record, storage) {
+      if (encrypted.has(key) || storage === 'encrypted') {
+        await disk.write(key, record);
+        encrypted.set(key, record.login);
+      } else {
+        memory.set(key, structuredClone(record));
+      }
+    }
+  };
 }
 
 function requiredCapabilities (intent) {
@@ -72,7 +100,7 @@ function validateTarget (value) {
 }
 
 /** Keeps the approved intent and repository grant in the privileged process. */
-function createDesktopPublication ({contract, journal, capabilities, authorize, confirm, request = fetch}) {
+function createDesktopPublication ({contract, journal, capabilities, authorize, confirm, confirmRestore, request = fetch}) {
   const enabled = new Set(capabilities);
   if (typeof contract?.samePublicationStackParent !== 'function') enabled.delete('stacks');
   async function context ({remote, repositoryId}) {
@@ -81,15 +109,21 @@ function createDesktopPublication ({contract, journal, capabilities, authorize, 
         typeof authorized.account?.login !== 'string' || !authorized.account.login) throw denied();
     authorized.signal.throwIfAborted();
     const login = authorized.account.login.toLowerCase();
+    let storage = 'memory';
     const queueJournal = {
       exclusive: (key, action) => journal.exclusive(key, action),
       async get (key) {
-        const record = await journal.read(key);
+        const record = await journal.read(key, login, async () => {
+          const restore = await confirmRestore?.(remote, login, authorized.signal);
+          authorized.signal.throwIfAborted();
+          return restore;
+        });
         if (!record) return undefined;
         if (record.login !== login) throw denied();
+        storage = record.storage;
         return record.job;
       },
-      put: (key, job) => journal.write(key, {login, job})
+      put: (key, job) => journal.write(key, {login, job}, storage)
     };
     let awaitingPush = false;
     const port = contract.createGitHubPublicationHost({remote, repositoryId, fetch: request, signal: authorized.signal,
@@ -106,7 +140,9 @@ function createDesktopPublication ({contract, journal, capabilities, authorize, 
       }
     });
     const queue = contract.createPullRequestQueue({journal: queueJournal, repository: {remote, id: repositoryId}, port});
-    return {queue, port, authorized, awaitingPush: () => awaitingPush};
+    return {queue, port, authorized, awaitingPush: () => awaitingPush,
+      describe: job => job ? {...job, storage} : null,
+      persist: () => { storage = 'encrypted'; }};
   }
 
   return {
@@ -115,7 +151,7 @@ function createDesktopPublication ({contract, journal, capabilities, authorize, 
       const authorized = await authorize(canonicalRemote(remote));
       if (!authorized?.signal || !Number.isSafeInteger(authorized.repositoryId) || authorized.repositoryId < 1) throw denied();
       authorized.signal.throwIfAborted();
-      return {repositoryId: authorized.repositoryId};
+      return {repositoryId: authorized.repositoryId, storageChoice: true};
     },
     async stackParent (remote, number) {
       if (!enabled.has('stacks')) throw denied();
@@ -136,37 +172,39 @@ function createDesktopPublication ({contract, journal, capabilities, authorize, 
       const target = validateTarget(intent);
       intent = {...intent, remote: target.remote};
       if (requiredCapabilities(intent).some(capability => !enabled.has(capability))) throw denied();
-      if (!await journal.available()) throw new GitServiceError(503, 'STORAGE_FAILURE');
-      const {queue, port, authorized} = await context(target);
+      const {queue, port, authorized, describe, persist} = await context(target);
       const key = `confirm:${target.repositoryId}:${target.remote}:${target.id}`;
       return journal.exclusive(key, async () => {
         authorized.signal.throwIfAborted();
         const existing = await queue.get(intent.id);
         if (existing) {
           if (JSON.stringify(existing.intent) !== JSON.stringify(intent)) throw new GitServiceError(409, 'PUBLICATION_CHANGED');
-          return existing;
+          return describe(existing);
         }
         if (intent.stackParent && !contract.samePublicationStackParent(
           await port.stackParent(intent.stackParent.number), intent.stackParent
         )) throw new GitServiceError(409, 'PUBLICATION_CHANGED');
-        if (!await confirm(intent, authorized.account.login, authorized.signal)) return null;
+        // Only the native approval can select persistence. Renderer fields never select a storage mode.
+        const choice = await confirm(intent, authorized.account.login, authorized.signal);
         authorized.signal.throwIfAborted();
-        return queue.enqueue(intent);
+        if (choice !== true && choice !== 'encrypted') return null;
+        if (choice === 'encrypted') persist();
+        return describe(await queue.enqueue(intent));
       });
     },
     async get (value) {
       const target = validateTarget(value);
-      const {queue} = await context(target);
-      return await queue.get(target.id) ?? null;
+      const {queue, describe} = await context(target);
+      return describe(await queue.get(target.id));
     },
     async advance (value) {
       const target = validateTarget(value);
       if (value.retryRejectedMerge !== undefined && typeof value.retryRejectedMerge !== 'boolean') throw badRequest();
-      const {queue, authorized, awaitingPush} = await context(target);
+      const {queue, authorized, awaitingPush, describe} = await context(target);
       const approved = await queue.get(target.id);
       if (!approved) throw new GitServiceError(404, 'PUBLICATION_NOT_FOUND');
       if (requiredCapabilities(approved.intent).some(capability => !enabled.has(capability))) throw denied();
-      const updated = await queue.advance(target.id, {retryRejectedMerge: value.retryRejectedMerge === true});
+      const updated = describe(await queue.advance(target.id, {retryRejectedMerge: value.retryRejectedMerge === true}));
       if (!awaitingPush()) return updated;
       authorized.signal.throwIfAborted();
       if (!/^[a-f0-9]{64}$/u.test(authorized.pushSessionId ?? '')) throw denied();

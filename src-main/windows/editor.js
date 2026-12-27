@@ -942,20 +942,38 @@ class EditorWindow extends ProjectRunningWindow {
               stackMerge: 'Merge this PR after all lower PRs have merged, the diff matches and fresh CI passes'
             };
             const {issue, stackParent} = intent;
-            const {response} = await dialog.showMessageBox(this.window, {
+            const {response, checkboxChecked} = await dialog.showMessageBox(this.window, {
               type: 'question', title: APP_NAME,
               message: labels[intent.goal],
+              checkboxChecked: false,
+              checkboxLabel: ja ? 'この公開の記録を暗号化して端末に保存する' :
+                'Save an encrypted record of this publication on this device',
               detail: [
                 login + ' → ' + intent.remote,
                 intent.head + ' (' + intent.commitOid + ') → ' + intent.base + ' (' + intent.baseOid + ')',
                 stackParent ? labels.stack + ' #' + stackParent.number + '\n' + labels.stackBase + ' ' + stackParent.targetBase : '',
                 stackParent && intent.goal === 'merge' ? labels.stackMerge : '',
+                ja ? '既定はメモリーのみです。アプリ終了後も再開する場合だけ保存を選んでください。保存時は OS の鍵（Mac ではキーチェーン）を使い、アカウント名・公開内容・進捗を暗号化します。' :
+                  'By default progress is lost when you quit. Select storage only to resume after quitting. Your OS key store (Keychain on Mac) protects your account name, publication details and progress.',
                 intent.title, intent.body,
                 intent.allowNoChecks ? labels.noChecks : '',
                 issue ? ('number' in issue ? labels.link + ' #' + issue.number : labels.create + '\n' + issue.title + '\n' + issue.body) : '',
                 issue?.closeAfterMerge ? labels.close : ''
               ].filter(Boolean).join('\n\n'),
               buttons: ja ? ['キャンセル', '承認'] : ['Cancel', 'Approve'], cancelId: 0, defaultId: 0, noLink: true, signal
+            });
+            if (response !== 1) return false;
+            return checkboxChecked ? 'encrypted' : true;
+          },
+          confirmRestore: async (remote, login, signal) => {
+            const ja = settings.locale?.startsWith('ja');
+            const {response} = await dialog.showMessageBox(this.window, {
+              type: 'question', title: APP_NAME,
+              message: ja ? '以前の公開記録を復元しますか？' : 'Restore the saved publication?',
+              detail: login + ' → ' + remote + '\n\n' + (ja ?
+                '復元すると OS の鍵（Mac ではキーチェーン）を使って公開内容を読み、以後の進捗も暗号化して保存します。キャンセルすると送信せずに停止します。' :
+                'Restore uses your OS key store (Keychain on Mac) to read the record and keep saving encrypted progress. Cancel to stop without sending.'),
+              buttons: ja ? ['キャンセル', '復元'] : ['Cancel', 'Restore'], cancelId: 0, defaultId: 0, noLink: true, signal
             });
             return response === 1;
           }

@@ -122,17 +122,18 @@ test('Desktop publication advances a confirmed immutable PR after a scoped branc
   const journalOptions = {directory, clientId, safeStorage: fakeStorage, platform: 'darwin'};
   let prompts = 0;
   const open = (capabilities = all) => createDesktopPublication({contract, journal: createPublicationJournal(journalOptions),
-    capabilities, authorize: service.authorizePublication, request: github.request, async confirm (approved, login) {
+    capabilities, authorize: service.authorizePublication, request: github.request, confirmRestore: async () => true,
+    async confirm (approved, login) {
       assert.equal(approved.commitOid, commitOid);
       assert.equal(approved.baseOid, baseOid);
       assert.equal(login, 'fixture');
       assert.equal(approved.goal, 'merge');
-      return ++prompts > 1;
+      return ++prompts > 1 ? 'encrypted' : false;
     }
   });
   await assert.rejects(open(['pulls-read', 'pulls-write']).enqueue(intent), {code: 'FORBIDDEN'});
   const publication = open();
-  assert.deepEqual(await publication.repository(remote), {repositoryId: 7});
+  assert.deepEqual(await publication.repository(remote), {repositoryId: 7, storageChoice: true});
   await assert.rejects(publication.repository('https://github.com/fixture/other.git'), {code: 'FORBIDDEN'});
   const withStacks = open([...all, 'stacks']);
   const parent = {number: 11, head: 'parent', headOid: baseOid, targetBase: 'main'};
@@ -211,10 +212,12 @@ test('the Editor preload binds publication to the selected GitHub App slot and n
   const contents = new EventEmitter();
   const frame = contents.mainFrame = {url: 'tw-editor://./plus-gui/gui.html'};
   const event = {sender: contents, senderFrame: frame};
+  let storageCalls = 0;
+  const unavailable = {isAsyncEncryptionAvailable: async () => { storageCalls++; return false; }};
   let prompts = 0;
   installEditorGit(ipc, contents, {clientId, confirmPairRepository: async () => true, publication: {
     contract, capabilities: [...all, 'stacks'], request: github.request,
-    journal: createPublicationJournal({directory, clientId, safeStorage: fakeStorage, platform: 'darwin'}),
+    journal: createPublicationJournal({directory, clientId, safeStorage: unavailable, platform: 'darwin'}),
     async confirm (approved, login) {
       assert.equal(login, 'fixture');
       assert.equal(approved.commitOid, commitOid);
@@ -256,7 +259,7 @@ test('the Editor preload binds publication to the selected GitHub App slot and n
   assert.equal(prompts, 0);
   await assert.rejects(bound.repository('https://github.com/fixture/other.git'), denied);
   await assert.rejects(bound.get({...target, repositoryId: 8}), denied);
-  assert.deepEqual(await bound.repository(remote), {repositoryId: 7});
+  assert.deepEqual(await bound.repository(remote), {repositoryId: 7, storageChoice: true});
   assert.equal((await bound.stackParent(remote, 11)).number, 11);
   assert.equal(await bound.enqueue(intent), null);
   assert.equal(await bound.get(target), null);
@@ -267,7 +270,68 @@ test('the Editor preload binds publication to the selected GitHub App slot and n
   await assert.rejects(bound.advance(target), denied);
   const refreshed = publication.forSession(await select(true));
   assert.equal((await refreshed.get(target)).status, 'queued');
+  assert.equal((await refreshed.get(target)).storage, 'memory');
+  assert.equal(storageCalls, 0);
+  assert.deepEqual(await fs.readdir(directory), []);
   await accounts.disconnect(slot);
   await assert.rejects(refreshed.get(target), denied);
   assert.deepEqual(github.writes, []);
+});
+
+test('memory approvals are isolated by account, copied and forgotten on restart', {skip: !contract}, async t => {
+  const directory = await fs.mkdtemp(path.join(tmpdir(), 'tw-memory-'));
+  t.after(() => fs.rm(directory, {recursive: true, force: true}));
+  const open = () => createPublicationJournal({clientId, directory, platform: 'darwin',
+    safeStorage: new Proxy({}, {get () { assert.fail('Unexpected safeStorage access'); }})});
+  const connect = (journal, login = 'fixture') => createDesktopPublication({
+    journal, contract, capabilities: all, confirm: async () => true,
+    authorize: async () => ({repositoryId: 7, account: {login}, signal: new AbortController().signal})
+  });
+  const journal = open();
+  // Renderer input must not override the native choice.
+  const queued = await connect(journal).enqueue({...intent, storage: 'encrypted'});
+  assert.equal(queued.storage, 'memory');
+  queued.intent.title = 'Mutated';
+  assert.equal((await connect(journal).get(target)).intent.title, 'Approved title');
+  await assert.rejects(connect(journal, 'other').get(target), {code: 'FORBIDDEN'});
+  assert.equal(await connect(open()).get(target), null);
+  assert.deepEqual(await fs.readdir(directory), []);
+});
+
+test('encrypted jobs require native opt-in and explicit restoration before decryption', {skip: !contract}, async t => {
+  const directory = await fs.mkdtemp(path.join(tmpdir(), 'tw-restore-'));
+  t.after(() => fs.rm(directory, {recursive: true, force: true}));
+  let approvals = 0;
+  let restores = 0;
+  let accesses = 0;
+  let allow = false;
+  let login = 'fixture';
+  const open = safeStorage => createDesktopPublication({
+    contract, capabilities: all, journal: createPublicationJournal({clientId, directory, platform: 'darwin', safeStorage}),
+    confirm: async () => { approvals++; return 'encrypted'; },
+    confirmRestore: async () => { restores++; return allow; },
+    authorize: async () => ({repositoryId: 7, account: {login}, signal: new AbortController().signal})
+  });
+  const unavailable = {isAsyncEncryptionAvailable: async () => false};
+  const failed = open(unavailable);
+  await assert.rejects(failed.enqueue(intent), {code: 'STORAGE_FAILURE'});
+  assert.equal(await failed.get(target), null);
+  assert.equal((await open(fakeStorage).enqueue(intent)).storage, 'encrypted');
+  const restarted = open({...fakeStorage, isAsyncEncryptionAvailable: async () => { accesses++; return true; }});
+  await assert.rejects(restarted.get(target), {code: 'RESTORE_DECLINED'});
+  await assert.rejects(restarted.enqueue(intent), {code: 'RESTORE_DECLINED'});
+  assert.equal(accesses, 0);
+  assert.equal(approvals, 2);
+  allow = true;
+  assert.equal((await restarted.get(target)).storage, 'encrypted');
+  assert.equal((await restarted.enqueue(intent)).intent.id, id);
+  assert.equal(restores, 3);
+  assert.equal(approvals, 2);
+  const before = accesses;
+  login = 'other';
+  await assert.rejects(restarted.get(target), {code: 'FORBIDDEN'});
+  assert.equal(accesses, before);
+  login = 'fixture';
+  await assert.rejects(open(unavailable).enqueue(intent), {code: 'STORAGE_FAILURE'});
+  assert.equal(approvals, 2);
 });
