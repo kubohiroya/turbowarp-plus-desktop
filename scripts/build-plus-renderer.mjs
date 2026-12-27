@@ -3,6 +3,7 @@ import {execFileSync} from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import './retry-fetch.mjs';
 import {verifyEditorWorkbench} from './editor-workbench-pin.mjs';
 
 const desktop = path.resolve(import.meta.dirname, '..');
@@ -51,7 +52,8 @@ try {
   };
   delete env.TW_PLUS_LOCAL_CATALOG_INPUT;
   execFileSync(process.execPath, [
-    '--openssl-legacy-provider', path.join(gui, 'node_modules/webpack/bin/webpack.js'),
+    '--openssl-legacy-provider', '--import', pathToFileURL(path.join(import.meta.dirname, 'retry-fetch.mjs')).href,
+    path.join(gui, 'node_modules/webpack/bin/webpack.js'),
     '--config', path.join(desktop, 'scripts/plus-renderer.webpack.cjs'),
     '--output-path', stage, '--bail'
   ], {cwd: gui, env, stdio: 'inherit'});

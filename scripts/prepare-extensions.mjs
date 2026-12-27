@@ -4,6 +4,7 @@ import fsPromises from 'node:fs/promises';
 import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import Builder from '@turbowarp/extensions/builder';
+import './retry-fetch.mjs';
 
 const mode = 'desktop';
 const builder = new Builder(mode);
