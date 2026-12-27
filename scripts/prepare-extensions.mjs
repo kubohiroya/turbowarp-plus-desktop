@@ -4,6 +4,10 @@ import fsPromises from 'node:fs/promises';
 import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import Builder from '@turbowarp/extensions/builder';
+import { persistentFetch } from './lib.mjs';
+
+// The builder downloads the extensions' dependencies with the global fetch and stops at the first failure.
+globalThis.fetch = (url, opts) => persistentFetch(url, opts);
 
 const mode = 'desktop';
 const builder = new Builder(mode);
