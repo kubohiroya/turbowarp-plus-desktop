@@ -320,7 +320,7 @@ test('two independently watched extension folders update one Desktop project and
       await expect(secondRow.getByRole('alert')).toHaveCount(0);
       t.diagnostic(`runtime exception resolved to src/extension.ts:${line}:${column}`);
     }
-    await manager.getByText('Close', {exact: true}).click();
+    await manager.getByRole('button', {name: 'Close', exact: true}).click();
 
     try {
       await expect.poll(() => page.evaluate(id => vm.extensionManager.isExtensionLoaded(id), otherInitial.id)).toBe(true);
@@ -374,16 +374,18 @@ test('two independently watched extension folders update one Desktop project and
       corrected = latestBuilds.get(faulty.id);
       otherCorrected = latestBuilds.get(otherInitial.id);
       await expect(firstRow.getByRole('alert').filter({hasText: 'Build failed.'})).toHaveCount(0);
-      await manager.getByText('Close', {exact: true}).click();
+      await manager.getByRole('button', {name: 'Close', exact: true}).click();
       for (const directory of [folder, otherFolder]) {
         await assert.rejects(fs.access(path.join(directory, 'dist')), {code: 'ENOENT'});
         await assert.rejects(fs.access(path.join(directory, 'node_modules')), {code: 'ENOENT'});
       }
       t.diagnostic('the Desktop source worker applied both folders with no external Vite process or local dependencies');
     } else {
-      const watch = spawn(process.execPath,
-        [path.join(folder, 'node_modules/vite/bin/vite.js'), 'build', '--watch', '--mode', 'development'],
-        {cwd: folder, stdio: ['ignore', 'pipe', 'pipe']});
+      // macOS can deliver FSEvents many seconds late, so poll. Vite passes on only the chokidar form of this option.
+      const watchOptions = {mode: 'development', build: {watch: {chokidar: {usePolling: true, interval: 100}}}};
+      const watch = spawn(process.execPath, ['--input-type=module', '--eval',
+        `import {build} from 'vite'; await build(${JSON.stringify(watchOptions)});`],
+      {cwd: folder, stdio: ['ignore', 'pipe', 'pipe']});
       const exited = once(watch, 'exit');
       const stopWatch = () => { if (watch.exitCode === null && watch.signalCode === null) watch.kill(); };
       t.after(async () => { stopWatch(); await exited.catch(() => {}); });
@@ -470,7 +472,7 @@ test('two independently watched extension folders update one Desktop project and
     assert.deepEqual(consent, [faulty.id, otherInitial.id].map(id => [id, sourceMode ? 'source' : 'artifact']));
     t.diagnostic('an incompatible registered opcode was rejected, and the corrected build was restored');
 
-    await manager.getByText('Close', {exact: true}).click();
+    await manager.getByRole('button', {name: 'Close', exact: true}).click();
     await (await openDesktopMenu()).getByRole('menuitem', {name: 'Editor Add-on Development Folders…'}).click();
     const addons = page.getByRole('dialog', {name: 'Editor Add-on Development Folders'});
     await expect(addons.getByText('New builds are loaded from checked folders. The list shows changes that require reloading the editor.',
