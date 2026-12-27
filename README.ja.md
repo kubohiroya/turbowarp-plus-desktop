@@ -145,7 +145,11 @@ TW_PLUS_DESKTOP_GIT_PUBLICATION_MODULE_DIR=/absolute/path/to/editor-git/dist npm
 
 App を検証用リポジトリにインストールして承認し、Metadata の読み取り、Contents と Pull requests の読み書きを許可します。Issue を参照する場合は Issues の読み取り、作成やクローズも検証する場合は読み書きを許可します。CI の確認には Checks と Commit statuses の読み取りを付けます。既存の CI ワークフローを使い、Squash merge を有効にして、対象ブランチの保護ルールに必要なチェックとレビューをそろえます。 [PR と非同期マージ API](https://docs.github.com/en/rest/pulls/pulls) · [Issue API](https://docs.github.com/en/rest/issues/issues) · [Checks API](https://docs.github.com/en/rest/checks/runs) · [Commit statuses API](https://docs.github.com/en/rest/commits/statuses)
 
-Editor の「ファイル」→「保存してコミット」でコミットを作成し、その行の「PR を作成・確認」から内容を入力します。Desktop の確認画面で承認した PR の内容と操作範囲は、OS の保護機能で暗号化して保存します。Editor が PR 専用ブランチを push し、Desktop が承認済みのコミットと一致することを確かめてからキューを進めます。作業を再開する場合は GitHub に接続し、同じコミットの「PR を作成・確認」を開きます。
+Editor の「ファイル」→「保存してコミット」でコミットを作成し、その行の「PR を作成・確認」から内容を入力します。Desktop では、承認内容と進捗を既定でメモリーだけに保持します。公開記録のためにキーチェーンを使うことはありません。終了すると進捗は失われます。作成済みのコミットや GitHub 上の PR は残るため、再登録前に GitHub で状況を確認してください。
+
+終了後にも再開する場合は、承認時に「この公開の記録を暗号化して端末に保存する」を選びます。この公開に限り OS の鍵（Mac ではキーチェーン）でアカウント名、公開内容、進捗を暗号化して保存します。再起動後は「復元」を選ぶと読み込みます。復元を断った場合や保存に失敗した場合は処理を止めます。
+
+Editor が PR 専用ブランチを push し、Desktop が承認済みのコミットと一致することを確かめてからキューを進めます。作業を再開する場合は GitHub に接続し、同じコミットの「PR を作成・確認」を開きます。
 
 実 GitHub では、承認済みの検証用リポジトリで push、PR 作成、CI 待機、マージ結果の確認、選択した場合の Issue クローズを順に検証します。
 

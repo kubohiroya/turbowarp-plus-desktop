@@ -31,6 +31,15 @@ function createEncryptedGitJournal ({directory, folder, identity, safeStorage, p
   }
 
   return {
+    async has (key) {
+      try {
+        await fs.lstat(filename(key));
+        return true;
+      } catch (error) {
+        if (error.code === 'ENOENT') return false;
+        throw storageFailure();
+      }
+    },
     async available () {
       return !!await codec();
     },
