@@ -151,6 +151,10 @@ contextBridge.exposeInMainWorld('EditorPreload', {
   projectFolderRename: ipcRenderer.sendSync('project-folder-rename-enabled') === true ? {
     rename: (currentName, newName) => ipcRenderer.invoke('project-folder-rename', currentName, newName)
   } : null,
+  // Opens a file of the project folder in the default app. The main process finds it by its place in a folder the user
+  // picked, and resolves to false for a kind of file it does not open.
+  openProjectFile: ipcRenderer.sendSync('open-project-file-enabled') === true ?
+    ({path, size, lastModified}) => ipcRenderer.invoke('open-project-file', {path, size, lastModified}) : null,
   // Only saved entries are launched, by ID. Applications are chosen and confirmed in OS dialogs of the main process.
   aiAgents: ipcRenderer.sendSync('ai-agents-enabled') === true ? {
     list: () => ipcRenderer.invoke('ai-agents-list'),
