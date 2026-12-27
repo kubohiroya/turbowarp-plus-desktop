@@ -28,7 +28,7 @@ const mayRecover = status => status >= 500 || status === 429 || status === 408;
 
 /**
  * Fetches `url`, trying again after a while when the server or the network fails for a moment. Any other
- * unexpected status, such as 404, fails at once.
+ * unexpected status, such as 404, fails at once, and so does a request whose `signal` was aborted.
  * @param {string} url
  * @param {RequestInit} [opts]
  * @param {{fetch?: typeof fetch, wait?: (ms: number) => Promise<void>}} [host] For tests.
@@ -48,8 +48,9 @@ export const persistentFetch = async (url, opts, {
     } catch (cause) {
       error = new Error(`Could not fetch ${url}`, {cause});
     }
-    if (attempt >= RETRY_DELAYS.length) throw error;
+    if (attempt >= RETRY_DELAYS.length || opts?.signal?.aborted) throw error;
     console.warn(`${error.message}. Trying again in ${RETRY_DELAYS[attempt] / 1000} seconds...`);
     await wait(RETRY_DELAYS[attempt]);
+    if (opts?.signal?.aborted) throw error;
   }
 };
