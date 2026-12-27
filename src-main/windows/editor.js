@@ -40,6 +40,7 @@ const {installGitHubExtensionSourceJobs} = require('../github-extension-source-j
 const isTestRunWindow = details => details.frameName === 'tw-plus-test-run' && details.url === 'about:blank' && !details.postBody;
 const {installRepositoryCreation, loadCreationContract} = require('../local-git/repository-creation-ipc');
 const {createRepositoryCreationJournal} = require('../local-git/repository-creation-journal');
+const {confirmPublication} = require('../local-git/publication-confirmation');
 const {createPublicationJournal, loadPublicationContract, publicationCapabilities} = require('../local-git/publication');
 const {createPersonalTokenPrompt} = require('../local-git/personal-token-prompt');
 const {createGitCredentialHelper} = require('../local-git/git-credential-helper');
@@ -928,43 +929,8 @@ class EditorWindow extends ProjectRunningWindow {
         gitCredentialHelper: credentialHelper,
         publication: publishContract && {
           capabilities: publishCapabilities, contract: publishContract, journal: publishJournal,
-          confirm: async (intent, login, signal) => {
-            const ja = settings.locale?.startsWith('ja');
-            const labels = ja ? {
-              pr: 'PR の作成', merge: 'PR の作成とマージ', noChecks: 'CI チェックがない場合のマージを許可',
-              link: '関連 Issue', create: '新規 Issue', close: 'マージ後に Issue をクローズ',
-              stack: '親 PR', stackBase: 'スタックの反映先',
-              stackMerge: '親と下位の PR がマージされた後、差分が一致し、新しい CI が通った場合にこの PR をマージ'
-            } : {
-              pr: 'Create pull request', merge: 'Create and merge pull request', noChecks: 'Allow merge without check runs',
-              link: 'Linked issue', create: 'New issue', close: 'Close issue after merge',
-              stack: 'Parent PR', stackBase: 'Stack target branch',
-              stackMerge: 'Merge this PR after all lower PRs have merged, the diff matches and fresh CI passes'
-            };
-            const {issue, stackParent} = intent;
-            const {response, checkboxChecked} = await dialog.showMessageBox(this.window, {
-              type: 'question', title: APP_NAME,
-              message: labels[intent.goal],
-              checkboxChecked: false,
-              checkboxLabel: ja ? 'この公開の記録を暗号化して端末に保存する' :
-                'Save an encrypted record of this publication on this device',
-              detail: [
-                login + ' → ' + intent.remote,
-                intent.head + ' (' + intent.commitOid + ') → ' + intent.base + ' (' + intent.baseOid + ')',
-                stackParent ? labels.stack + ' #' + stackParent.number + '\n' + labels.stackBase + ' ' + stackParent.targetBase : '',
-                stackParent && intent.goal === 'merge' ? labels.stackMerge : '',
-                ja ? '既定はメモリーのみです。アプリ終了後も再開する場合だけ保存を選んでください。保存時は OS の鍵（Mac ではキーチェーン）を使い、アカウント名・公開内容・進捗を暗号化します。' :
-                  'By default progress is lost when you quit. Select storage only to resume after quitting. Your OS key store (Keychain on Mac) protects your account name, publication details and progress.',
-                intent.title, intent.body,
-                intent.allowNoChecks ? labels.noChecks : '',
-                issue ? ('number' in issue ? labels.link + ' #' + issue.number : labels.create + '\n' + issue.title + '\n' + issue.body) : '',
-                issue?.closeAfterMerge ? labels.close : ''
-              ].filter(Boolean).join('\n\n'),
-              buttons: ja ? ['キャンセル', '承認'] : ['Cancel', 'Approve'], cancelId: 0, defaultId: 0, noLink: true, signal
-            });
-            if (response !== 1) return false;
-            return checkboxChecked ? 'encrypted' : true;
-          },
+          confirm: (intent, login, signal) =>
+            confirmPublication(this.window, intent, login, signal, settings.locale?.startsWith('ja')),
           confirmRestore: async (remote, login, signal) => {
             const ja = settings.locale?.startsWith('ja');
             const {response} = await dialog.showMessageBox(this.window, {

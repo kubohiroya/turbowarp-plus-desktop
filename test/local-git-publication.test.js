@@ -335,3 +335,74 @@ test('encrypted jobs require native opt-in and explicit restoration before decry
   await assert.rejects(open(unavailable).enqueue(intent), {code: 'STORAGE_FAILURE'});
   assert.equal(approvals, 2);
 });
+
+const {confirmPublication} = require('../src-main/local-git/publication-confirmation');
+
+async function approvalWindow (t) {
+  const parent = new EventEmitter();
+  parent.isDestroyed = () => false;
+  const controller = new AbortController();
+  let modal;
+  class Window extends EventEmitter {
+    constructor (options) {
+      super();
+      modal = this;
+      this.options = options;
+      this.webContents = Object.assign(new EventEmitter(), {
+        ipc: new EventEmitter(), mainFrame: {},
+        setWindowOpenHandler: handler => { this.open = handler; },
+        getURL: () => this.webContents.mainFrame.url,
+        send: (channel, data) => { this.sent = {channel, data}; }
+      });
+    }
+    async loadFile (file) { this.webContents.mainFrame.url = require('node:url').pathToFileURL(file).href; }
+    show () { this.visible = true; }
+    isDestroyed () { return !!this.destroyed; }
+    destroy () { this.destroyed = true; this.emit('closed'); }
+  }
+  const result = confirmPublication(parent, intent, 'fixture', controller.signal, true, Window);
+  t.after(() => controller.abort());
+  await new Promise(resolve => setImmediate(resolve));
+  const sender = modal.webContents;
+  const answer = (choice, other = {}) => sender.ipc.emit('publication-choice',
+    {sender, senderFrame: sender.mainFrame, ...other}, choice);
+  assert.ok(modal.visible);
+  assert.equal(modal.options.parent, parent);
+  assert.equal(modal.options.modal, true);
+  assert.equal(modal.options.webPreferences.sandbox, true);
+  assert.equal(modal.options.webPreferences.contextIsolation, true);
+  assert.equal(modal.options.webPreferences.nodeIntegration, false);
+  assert.deepEqual(modal.open(), {action: 'deny'});
+  assert.deepEqual(modal.sent, {channel: 'publication-summary', data: {intent, login: 'fixture', ja: true}});
+  return {modal, parent, controller, answer, result};
+}
+
+test('only the isolated approval frame can authorize the original publication once', async t => {
+  const {modal, parent, answer, result} = await approvalWindow(t);
+  answer('encrypted', {sender: parent});
+  answer('encrypted', {senderFrame: {...modal.webContents.mainFrame}});
+  answer(true);
+  answer('approve');
+  assert.equal(modal.isDestroyed(), false);
+  answer('memory');
+  answer('encrypted');
+  assert.equal(await result, true);
+  assert.equal(modal.isDestroyed(), true);
+  assert.equal(parent.listenerCount('closed'), 0);
+  const next = await approvalWindow(t);
+  next.answer('encrypted');
+  assert.equal(await next.result, 'encrypted');
+});
+
+test('cancel, close, abort, navigation and a lost approval window never authorize publication', async t => {
+  for (const stop of [prompt => prompt.answer('cancel'), prompt => prompt.modal.destroy(),
+    prompt => prompt.controller.abort(), prompt => prompt.parent.emit('closed'),
+    prompt => prompt.modal.webContents.emit('did-start-navigation'),
+    prompt => prompt.modal.webContents.emit('render-process-gone')]) {
+    const prompt = await approvalWindow(t);
+    stop(prompt);
+    prompt.answer('memory');
+    assert.equal(await prompt.result, false);
+    assert.equal(prompt.modal.isDestroyed(), true);
+  }
+});
