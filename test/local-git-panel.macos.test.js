@@ -216,6 +216,31 @@ test('the Plus renderer protects Git metadata and can commit and switch branches
 
       git('fsck', '--no-progress', '--strict');
       assert.deepEqual(await fs.readFile(path.join(worktree, '.git/config')), configBefore, '.git/config changed');
+
+      // The GitHub pages of the project open in the default browser, not in a Desktop window.
+      git('remote', 'add', 'origin', 'https://github.com/example/desktop-links.git');
+      git('update-ref', 'refs/remotes/origin/desktop-branch', 'HEAD');
+      git('config', 'branch.desktop-branch.remote', 'origin');
+      git('config', 'branch.desktop-branch.merge', 'refs/heads/desktop-branch');
+      await button(/^(Refresh local status|ローカル状態を更新)$/).click();
+      await app.evaluate(({shell}) => {
+        global.openedLinks = [];
+        shell.openExternal = async url => { global.openedLinks.push(url); };
+      });
+      await page.getByText(/^(File|ファイル)$/).click();
+      await page.getByRole('button', {name: /^(Export and Publish|書き出し・公開)$/}).click();
+      await page.getByRole('button', {name: /^(Open GitHub pages…|GitHub のページを開く…)$/}).click();
+      const links = page.getByRole('dialog', {name: /^(Open GitHub pages|GitHub のページを開く)$/});
+      const repository = 'https://github.com/example/desktop-links';
+      const pages = [repository, repository + '/issues', repository + '/compare/desktop-branch?expand=1',
+        repository + '/releases', repository + '/settings/pages', repository + '/wiki', repository + '/settings'];
+      for (const url of pages) await links.locator(`a[href="${url}"]`).waitFor();
+      const windows = await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().length);
+      for (const url of pages) await links.locator(`a[href="${url}"]`).click();
+      await eventually('external links', async () => (await app.evaluate(() => global.openedLinks)).length === pages.length);
+      assert.deepEqual(await app.evaluate(() => global.openedLinks), pages);
+      assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().length), windows);
+      if (process.env.TW_PLUS_TEST_SCREENSHOT) await page.screenshot({path: process.env.TW_PLUS_TEST_SCREENSHOT});
       assert.deepEqual(errors, []);
     } finally {
       await app.close();
