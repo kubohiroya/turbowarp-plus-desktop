@@ -271,7 +271,7 @@ test('two independently watched extension folders update one Desktop project and
       vm.emit('PROJECT_CHANGED');
     });
     const gear = page.getByRole('button', {name: 'Desktop menu', exact: true});
-    const recorder = page.locator('[data-addon-stage-control="mediarecorder"]');
+    const recorder = page.locator('.tw-stage-controls__record-menu');
     await expect(recorder).toBeVisible();
     assert.ok((await gear.boundingBox()).x >= (await recorder.boundingBox()).x + (await recorder.boundingBox()).width);
     await expect(gear).toContainText('⚙️');
