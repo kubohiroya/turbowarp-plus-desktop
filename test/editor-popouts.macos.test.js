@@ -283,7 +283,7 @@ test('editor popouts require a reservation and isolate each child', {
     }, [name, value]);
     await set('score', 12);
     await set('lives', 3);
-    await page.getByRole('tab', {name: /^(Variables|変数)$/}).first().click();
+    await page.getByRole('tab', {name: /^(Properties|プロパティ)$/}).first().click();
     const choose = name => page.locator('tr', {hasText: name}).locator('input[data-variable-panel]').click();
     // The panel remembers that it was in a window, so choosing a variable opens it there.
     const [variables] = await Promise.all([app.waitForEvent('window', {timeout: 15000}), choose('score')]);
