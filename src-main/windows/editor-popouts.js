@@ -117,6 +117,7 @@ function installEditorPopouts (editor, editorURL, enabled) {
   }
   if (enabled.has('code')) editorURL.searchParams.set('twPlusCodePopout', '1');
   if (enabled.has('palette')) editorURL.searchParams.set('twPlusPalettePopout', '1');
+  if (enabled.has('pair')) editorURL.searchParams.set('twPlusPairPopout', '1');
 
   const parent = editor.window;
   const contents = parent.webContents;

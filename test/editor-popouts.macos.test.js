@@ -12,7 +12,7 @@ const fixture = process.env.TW_PLUS_TEST_SB3;
 const headed = process.env.TW_PLUS_TEST_SHOW_WINDOWS === '1';
 const offline = process.env.TW_PLUS_TEST_OFFLINE === '1';
 const repo = path.resolve(__dirname, '..');
-const kinds = ['backpack', 'stage', 'sprite-list', 'sprite-properties', 'code', 'palette'];
+const kinds = ['backpack', 'stage', 'sprite-list', 'sprite-properties', 'code', 'palette', 'pair'];
 const layoutLabel = /^(Window layout|レイアウト変更)$/;
 const openLabel = /^(Open in another window|別画面で開く)$/;
 const flags = ['BACKPACK', 'STAGE', 'TARGET_PANELS', 'CODE'];
@@ -203,6 +203,51 @@ test('editor popouts require a reservation and isolate each child', {
     await page.waitForFunction(count => window.ScratchBlocks.getMainWorkspace().getAllBlocks().length > count, before);
     const child = await app.browserWindow(palette);
     await Promise.all([palette.waitForEvent('close'), child.evaluate(win => win.close())]);
+    assert.equal(app.windows().length, 1);
+  }));
+
+  await t.test('the default pair programming window returns to the drawer to choose a folder', () => launch(false, async (app, page) => {
+    const press = target => headed ? target.click() : target.dispatchEvent('click');
+    // Stand in for the native folder chooser, and record whether a click in the editor allows it.
+    await page.addInitScript(() => {
+      window.folderRequests = [];
+      window.showDirectoryPicker = async () => {
+        window.folderRequests.push(navigator.userActivation.isActive);
+        throw new DOMException('Cancelled', 'AbortError');
+      };
+    });
+    await page.reload();
+    await page.locator('.blocklySvg').first().waitFor({state: 'visible'});
+    const open = async () => {
+      await page.getByText(/^(Panels|パネル)$/).first().click();
+      await page.getByRole('button', {name: /^(Pair programming|ペアプログラミング)$/i}).click();
+      const [pair] = await Promise.all([
+        app.waitForEvent('window', {timeout: 15000}),
+        press(page.getByRole('menuitemradio', {name: /^(Show in a separate window|別ウィンドウで表示)$/}))
+      ]);
+      await pair.waitForURL(/\/plus-gui\/pair-popout\.html#[0-9a-f-]+$/);
+      return pair;
+    };
+    const folder = target => target.getByRole('button', {name: /^(Open project folder|作品フォルダーを開く)$/});
+    const first = await open();
+    await folder(first).waitFor({state: 'visible'});
+    assert.equal(await first.evaluate(() => window.opener === null && typeof EditorPreload === 'undefined'), true);
+    const child = await app.browserWindow(first);
+    assert.equal(await child.evaluate(win => win.isVisible()), headed);
+    await Promise.all([first.waitForEvent('close'), child.evaluate(win => win.close())]);
+
+    const second = await open();
+    // Playwright's own calls count as a click in the editor for five seconds.
+    await new Promise(resolve => setTimeout(resolve, 5500));
+    await Promise.all([second.waitForEvent('close'), folder(second).click()]);
+    await folder(page).waitFor({state: 'visible'});
+    assert.deepEqual(await page.evaluate(() => window.folderRequests), []);
+    await folder(page).click();
+    await page.waitForFunction(() => window.folderRequests.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.folderRequests), [true]);
+
+    const third = await open();
+    await Promise.all([third.waitForEvent('close'), page.reload()]);
     assert.equal(app.windows().length, 1);
   }));
 
