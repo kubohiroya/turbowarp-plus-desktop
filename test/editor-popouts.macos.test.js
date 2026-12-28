@@ -14,9 +14,22 @@ const offline = process.env.TW_PLUS_TEST_OFFLINE === '1';
 const repo = path.resolve(__dirname, '..');
 const kinds = ['backpack', 'stage', 'sprite-list', 'sprite-properties', 'code', 'palette'];
 const layoutLabel = /^(Window layout|レイアウト変更)$/;
-const separateLabel = /Open in a separate window|別窓で開く|別ウィンドウで開く/;
 const openLabel = /^(Open in another window|別画面で開く)$/;
 const flags = ['BACKPACK', 'STAGE', 'TARGET_PANELS', 'CODE'];
+
+// The sprite properties and the code of a Desktop window have their undock buttons in the classic layout only.
+const useClassicLayout = async page => {
+  await page.locator('[role="menuitemcheckbox"]').filter({hasText: /Enable new layout|新レイアウトを有効化/}).first().dispatchEvent('click');
+  await page.getByRole('button', {name: /^(Disable|無効化する)$/}).dispatchEvent('click');
+  await page.waitForFunction(() => new URLSearchParams(location.search).get('twPlusStandardLayout') === '0');
+  await page.getByRole('tab', {name: /^(Code|コード)$/}).waitFor({state: 'visible'});
+};
+const showUndockButtons = async page => {
+  await page.getByRole('button', {name: /Layout options|配置メニュー/}).dispatchEvent('click');
+  const item = page.getByRole('menuitemcheckbox', {name: /Show undock buttons|アンドックボタンを表示/});
+  if (await item.getAttribute('aria-checked') !== 'true') await item.dispatchEvent('click');
+  else await page.keyboard.press('Escape');
+};
 
 const opens = (page, kind, url = 'about:blank') => page.evaluate(
   ({name, url}) => window.open(url, name) !== null,
@@ -196,11 +209,6 @@ test('editor popouts require a reservation and isolate each child', {
     const button = (name, within = page) => within.getByRole('button', {name});
     const click = locator => locator.dispatchEvent('click');
     const press = (name, within = page) => click(button(name, within));
-    const internalToExternal = title => async () => {
-      const panel = page.getByRole('region', {name: title});
-      await press(layoutLabel, panel);
-      await press(separateLabel, panel);
-    };
     const open = async (kind, action) => {
       t.diagnostic(`Opening ${kind}`);
       const [child] = await Promise.all([app.waitForEvent('window', {timeout: 15000}), action()]);
@@ -282,11 +290,10 @@ test('editor popouts require a reservation and isolate each child', {
       assert.equal(await app.evaluate(() => globalThis.blockedChildNavigation), true);
     };
 
-    await press(/Layout options|配置メニュー/);
-    await click(page.getByRole('menuitemcheckbox', {name: /Show undock buttons|アンドックボタンを表示/}));
+    await showUndockButtons(page);
 
     const stage = await open('stage', async () => {
-      await press(/^(Stage opening options|ステージの開き方)$/);
+      await press(/^(Run view opening options|実行画面の開き方)$/);
       await click(page.getByRole('menuitem', {name: /^(Show in a separate window|別ウィンドウで表示)$/}));
     });
     await verifyChild('stage', stage);
@@ -296,19 +303,16 @@ test('editor popouts require a reservation and isolate each child', {
     await verifyChild('sprite-list', list);
     await list.close();
 
-    const properties = await open('sprite-properties', async () => {
-      const toggle = button(/^(Sprite|スプライト)$/);
-      await click(toggle);
-      await press(openLabel, toggle.locator('..'));
-      await internalToExternal(/^(Sprite|スプライト)$/)();
-    });
+    await useClassicLayout(page);
+    await showUndockButtons(page);
+    const properties = await open('sprite-properties', () => press(openLabel, page.locator('.tw-sprite-properties-selector')));
     await verifyChild('sprite-properties', properties);
     await properties.close();
 
     const child = await open('code', async () => {
       const tab = page.getByRole('tab', {name: /^(Code|コード)$/});
-      await tab.focus();
-      await press(openLabel, page.getByRole('tabpanel', {name: 'Sprite1', exact: true}));
+      await click(tab);
+      await press(openLabel, page.locator('.tw-plus-sprite-tab-editor'));
     });
     await verifyChild('code', child);
     if (headed) {
@@ -361,18 +365,10 @@ test('editor popouts require a reservation and isolate each child', {
     const edited = initial === 123 ? 124 : 123;
     try {
       await launch(true, async (app, page) => {
-        const click = locator => locator.dispatchEvent('click');
-        const press = (name, within = page) => click(within.getByRole('button', {name}));
-        await press(/Layout options|配置メニュー/);
-        await click(page.getByRole('menuitemcheckbox', {name: /Show undock buttons|アンドックボタンを表示/}));
-        const toggle = page.getByRole('button', {name: /^(Sprite|スプライト)$/});
-        const [properties] = await Promise.all([app.waitForEvent('window', {timeout: 15000}), (async () => {
-          await click(toggle);
-          await press(openLabel, toggle.locator('..'));
-          const panel = page.getByRole('region', {name: /^(Sprite|スプライト)$/});
-          await press(layoutLabel, panel);
-          await press(separateLabel, panel);
-        })()]);
+        await useClassicLayout(page);
+        await showUndockButtons(page);
+        const [properties] = await Promise.all([app.waitForEvent('window', {timeout: 15000}),
+          page.locator('.tw-sprite-properties-selector').getByRole('button', {name: openLabel}).dispatchEvent('click')]);
         await properties.waitForURL(/\/plus-gui\/sprite-properties-popout\.html#[0-9a-f-]+$/);
         const x = properties.getByRole('spinbutton', {name: 'x', exact: true});
         // The field commits on Enter or blur. Typing alone leaves the edit in the other window.
