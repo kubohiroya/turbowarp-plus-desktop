@@ -12,13 +12,13 @@
 | アドオン設定、Desktop 設定、About、プライバシー、移行・更新、アクセス・権限確認 | 同梱ページと用途別の preload。ウィンドウをまたぐ editor IPC は公開しない。 |
 | Packager とプレビュー | Packager は `tw-packager` と専用 preload を使い、選択元 editor から MessagePort で作品を受け取る。プレビューは別の BrowserWindow で preload を外す。 |
 | 拡張の文書・データプレビュー | 文書は `tw-extensions` と文書用 preload を使う。データプレビューは `data:` と用途専用のウィンドウ設定を使う。 |
-| editor の別窓 | バックパック、ステージ、スプライト一覧、プロパティ、コード、ブロックパレットは、それぞれ固定した Plus の同梱ページと共通の窓操作専用 preload を使う。 |
+| editor の別窓 | バックパック、ステージ、スプライト一覧、プロパティ、コード、ブロックパレット、編集パネルは、それぞれ固定した Plus の同梱ページと共通の窓操作専用 preload を使う。 |
 
 セッションの権限チェックとナビゲーションの委譲は [main の初期化](../src-main/index.js)、独自プロトコルと MIME は [protocols.js](../src-main/protocols.js) で管理する。
 
 ## editor の別窓
 
-開発起動時は `TW_PLUS_DESKTOP_RENDERER=1` で Plus renderer を有効にする。スプライト一覧とブロックパレットの別窓は既定で有効。他の画面は表のフラグで有効になる。切り戻し時はスプライト一覧なら `TW_PLUS_DESKTOP_TARGET_PANELS_POPOUT=0`、ブロックパレットなら `TW_PLUS_DESKTOP_PALETTE_POPOUT=0` を指定し、他の画面なら対象フラグを外してアプリを再起動する。
+開発起動時は `TW_PLUS_DESKTOP_RENDERER=1` で Plus renderer を有効にする。スプライト一覧、ブロックパレット、編集パネルの別窓は既定で有効。他の画面は表のフラグで有効になる。切り戻し時はスプライト一覧なら `TW_PLUS_DESKTOP_TARGET_PANELS_POPOUT=0`、ブロックパレットなら `TW_PLUS_DESKTOP_PALETTE_POPOUT=0`、編集パネルなら `TW_PLUS_DESKTOP_PANEL_POPOUT=0` を指定し、他の画面なら対象フラグを外してアプリを再起動する。
 
 | 画面 | 起動フラグ |
 | --- | --- |
@@ -28,9 +28,11 @@
 | スプライトプロパティ | `TW_PLUS_DESKTOP_TARGET_PANELS_POPOUT=1` |
 | コード | `TW_PLUS_DESKTOP_CODE_POPOUT=1` |
 | ブロックパレット | 既定で有効 |
+| 編集パネル | 既定で有効 |
 
 - editor の main frame、固定 URL（新旧レイアウトの値 `twPlusStandardLayout` だけは切り替えを許す）、`tw-editor://.` の origin を照合した IPC で、画面の種別と UUID の組を一度予約する。予約は5秒で失効する。1 editor あたりコードは2枚まで、他の別窓は種別ごとに1枚まで開ける。
 - Electron の `setWindowOpenHandler` は `about:blank`、予約した名前、POST 本文のない要求の組を確認する。main が種別に対応する同梱ページと予約 UUID を設定し、接続後は共通 renderer が子の `opener` を外す。
+- 編集パネルは Dockview が自分でウィンドウを開くので、予約を使わない。main は editor の URL と、スクリプトのない同梱ページ `dockview-popout.html` への要求だけを確認して許可し、最初の読み込みの後の移動を止める。開いたのが editor の main frame でなければ（埋め込みフレームなど）、読み込みの前にウィンドウを破棄する。中身は editor が書き込むため、`opener` は残る。別 origin のフレームからは、`opener` を通じて親の `EditorPreload` を読めない。枚数の上限はない。
 - 子では別窓、外部遷移、renderer による権限要求を拒否する。子の preload は窓の状態取得・最大化・最小化・復元と状態通知を提供する。操作時は送信元フレームと固定 URL を照合する。親の再読み込みや終了で予約と子を破棄する。
 
 保存では、GUI が作品を書き出す前に Desktop のファイルハンドル（`createWritable`）が Editor の `flushPendingSurfaceEdits` を待ち、別窓に残る未反映の編集を回収する。回収に失敗した場合は書き込まず、GUI の保存エラーとして表示する。標準 renderer では何もしない。
@@ -56,6 +58,6 @@ E2E_EXPECT_SITE_REVISION="$expected" TW_PLUS_TEST_EDITOR_CHECKOUT=/absolute/path
 
 起動前に、指定した Editor SHA を Desktop の固定設定、使用する checkout、実際に配信する renderer の `build-info.json` と照合する。過去版を再現する場合は、その完全な SHA を明示して結果を区別する。
 
-実 Electron の BrowserWindow を非表示で起動し、OS のフォーカスを切り替えずに確認する。配信された renderer のリビジョン、既定 OFF、予約なしの別窓、サブフレーム、無効・別種別・使用済みのチケット、各画面の UI からの起動、子の隔離とナビゲーション拒否、コード別窓の予約上限、親の再読み込みによる終了を検証する。また、スプライト設定の別窓で確定前の値を残したまま親から保存し、保存した SB3 にその値が入ることを検証する。
+実 Electron の BrowserWindow を非表示で起動し、OS のフォーカスを切り替えずに確認する。配信された renderer のリビジョン、既定 OFF、予約なしの別窓、サブフレーム、無効・別種別・使用済みのチケット、各画面の UI からの起動、子の隔離とナビゲーション拒否、コード別窓の予約上限、親の再読み込みによる終了を検証する。編集パネルでは、埋め込みフレームからの開窓の拒否、連続して開いた窓の終了、無効化、別窓でのブロック・コスチューム・音の編集と保存した SB3 の内容も検証する。また、スプライト設定の別窓で確定前の値を残したまま親から保存し、保存した SB3 にその値が入ることを検証する。
 
 画面付きで確認する場合は、上記のコマンドに `TW_PLUS_TEST_SHOW_WINDOWS=1` を追加すると、通常の Desktop エントリーポイントから実ウィンドウを表示する。親子のフォーカス切り替え、Electron の最大化・最小化とそれぞれの復元イベント、コード別窓の「もう一枚開く」と2枚の上限を検証する。

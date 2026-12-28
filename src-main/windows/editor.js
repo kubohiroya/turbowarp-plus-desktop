@@ -46,7 +46,7 @@ const {createPublicationJournal, loadPublicationContract, publicationCapabilitie
 const {createPersonalTokenPrompt} = require('../local-git/personal-token-prompt');
 const {createGitCredentialHelper} = require('../local-git/git-credential-helper');
 const {PERSONAL_TOKEN} = require('../local-git/service');
-const {installEditorPopouts, isReservedPopout} = require('./editor-popouts');
+const {installEditorPopouts, isPanelPopout, isReservedPopout} = require('./editor-popouts');
 const {plusRenderer, editorPopouts, projectJSONTransfer, projectAssetTransfer, externalYaml,
   gitPersonalAccessToken, gitCredentialHelper, aiAgents, mergePlanMcp, localExtensionSourceBuild,
   localExtensionSourceNavigation, githubExtensionSourceBuild, externalEditor, openProjectFile} =
@@ -1052,7 +1052,7 @@ class EditorWindow extends ProjectRunningWindow {
         this.window.webContents.getURL().split(/[?#]/u, 1)[0] === 'tw-editor://./plus-gui/gui.html') {
       return {action: 'allow', outlivesOpener: false};
     }
-    if (isReservedPopout(details.frameName)) {
+    if (isReservedPopout(details.frameName) || isPanelPopout(details)) {
       return this.handleEditorPopout?.(details) ?? {action: 'deny'};
     }
 

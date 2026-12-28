@@ -5,6 +5,10 @@ const ticketPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 const controlsChannel = 'tw-plus-popup:mode';
 const editorOrigin = 'tw-editor://.';
 
+// Dockview opens this empty page for a panel by itself, without a reservation, and fills it from the editor.
+const panelURL = `${editorOrigin}/plus-gui/dockview-popout.html`;
+const isPanelPopout = ({frameName, url, postBody}) =>
+  url === panelURL && !postBody && !isReservedPopout(frameName);
 const isReservedPopout = frameName => typeof frameName === 'string' && frameName.startsWith('tw-plus-');
 const fromMainFrame = (event, contents, url) => {
   const frame = event.senderFrame;
@@ -12,9 +16,11 @@ const fromMainFrame = (event, contents, url) => {
 };
 
 class EditorPopoutWindow extends AbstractWindow {
-  constructor (window, parentWindow, url) {
+  constructor (window, parentWindow, url, opensPage = false) {
     super({existingWindow: window, parentWindow});
-    this.initialURL = 'about:blank';
+    this.initialURL = opensPage ? url : 'about:blank';
+    this.openingPage = opensPage;
+    this.opensPage = opensPage;
     const contents = window.webContents;
     contents.ipc.on('tw-plus-popup:enabled', event => {
       event.returnValue = Boolean(fromMainFrame(event, contents, url));
@@ -48,6 +54,13 @@ class EditorPopoutWindow extends AbstractWindow {
       if (!window.isDestroyed()) window.destroy();
     }, 5000).unref();
     window.once('closed', () => clearTimeout(deadline));
+    if (opensPage) {
+      contents.once('did-finish-load', () => {
+        clearTimeout(deadline);
+        if (!window.isDestroyed()) this.show();
+      });
+      return;
+    }
     const loadChild = () => {
       if (contents.getURL() !== 'about:blank' || contents.isLoadingMainFrame()) return;
       contents.removeListener('did-stop-loading', loadChild);
@@ -73,7 +86,13 @@ class EditorPopoutWindow extends AbstractWindow {
   }
 
   handleWillNavigate (event, url) {
+    // The first load of a window that opens its page by itself. Nothing may follow it.
+    const opening = this.openingPage && url === this.initialURL;
+    this.openingPage = false;
+    if (opening) return;
     if (url !== 'about:blank' || this.initialURL !== 'about:blank') event.preventDefault();
+    // Dockview has taken its panel back by now, which leaves the window empty.
+    if (this.opensPage) setImmediate(() => { if (!this.window.isDestroyed()) this.window.destroy(); });
   }
 
   handlePermissionCheck () {
@@ -122,7 +141,7 @@ function installEditorPopouts (editor, editorURL, enabled) {
 
   editor.ipc.on('reserve-editor-popout', (event, kind, ticket) => {
     if (!editorURLs.some(url => fromMainFrame(event, contents, url)) || !enabled.has(kind) ||
-        typeof ticket !== 'string' || !ticketPattern.test(ticket)) {
+        kind === 'dockview' || typeof ticket !== 'string' || !ticketPattern.test(ticket)) {
       event.returnValue = false;
       return;
     }
@@ -135,7 +154,19 @@ function installEditorPopouts (editor, editorURL, enabled) {
     reservations.set(frameName, {kind, ticket, expiry: setTimeout(() => clearReservation(frameName), 5000).unref()});
     event.returnValue = true;
   });
-  contents.on('did-create-window', (window, {frameName, url: initialURL, postBody}) => {
+  contents.on('did-create-window', (window, details) => {
+    const {frameName, url: initialURL, postBody} = details;
+    if (isPanelPopout(details)) {
+      // The open handler cannot see which frame asked. A frame inside the editor must not open panel windows.
+      if (window.webContents.opener !== contents.mainFrame) {
+        window.destroy();
+        return;
+      }
+      children.set(window, {kind: 'dockview', window});
+      window.once('closed', () => children.delete(window));
+      new EditorPopoutWindow(window, parent, panelURL, true);
+      return;
+    }
     if (!isReservedPopout(frameName)) return;
     const reservation = reservations.get(frameName);
     if (!reservation?.consumed || initialURL !== 'about:blank' || postBody) {
@@ -160,12 +191,16 @@ function installEditorPopouts (editor, editorURL, enabled) {
   parent.once('closed', close);
 
   return details => {
-    const reservation = reservations.get(details.frameName);
-    if (!editorURLs.includes(contents.getURL()) || !reservation || reservation.consumed ||
-        details.url !== 'about:blank' || details.postBody) {
-      return {action: 'deny'};
+    if (!editorURLs.includes(contents.getURL())) return {action: 'deny'};
+    if (isPanelPopout(details)) {
+      if (!enabled.has('dockview')) return {action: 'deny'};
+    } else {
+      const reservation = reservations.get(details.frameName);
+      if (!reservation || reservation.consumed || details.url !== 'about:blank' || details.postBody) {
+        return {action: 'deny'};
+      }
+      reservation.consumed = true;
     }
-    reservation.consumed = true;
     return {
       action: 'allow',
       overrideBrowserWindowOptions: {
@@ -184,4 +219,4 @@ function installEditorPopouts (editor, editorURL, enabled) {
   };
 }
 
-module.exports = {installEditorPopouts, isReservedPopout};
+module.exports = {installEditorPopouts, isPanelPopout, isReservedPopout};
