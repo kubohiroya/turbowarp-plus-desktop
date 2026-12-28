@@ -157,6 +157,11 @@ function installEditorPopouts (editor, editorURL, enabled) {
   contents.on('did-create-window', (window, details) => {
     const {frameName, url: initialURL, postBody} = details;
     if (isPanelPopout(details)) {
+      // The open handler cannot see which frame asked. A frame inside the editor must not open panel windows.
+      if (window.webContents.opener !== contents.mainFrame) {
+        window.destroy();
+        return;
+      }
       children.set(window, {kind: 'dockview', window});
       window.once('closed', () => children.delete(window));
       new EditorPopoutWindow(window, parent, panelURL, true);

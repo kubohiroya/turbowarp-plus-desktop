@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
-const {randomUUID} = require('node:crypto');
+const {createHash, randomUUID} = require('node:crypto');
 const fs = require('node:fs/promises');
 const {createRequire} = require('node:module');
 const os = require('node:os');
@@ -19,6 +19,8 @@ const flags = ['BACKPACK', 'STAGE', 'TARGET_PANELS', 'CODE'];
 
 // The sprite properties and the code of a Desktop window have their undock buttons in the classic layout only.
 const useClassicLayout = async page => {
+  // A click before the editor has settled is lost.
+  await page.locator('.blocklySvg').first().waitFor({state: 'visible'});
   await page.locator('[role="menuitemcheckbox"]').filter({hasText: /Enable new layout|新レイアウトを有効化/}).first().dispatchEvent('click');
   await page.getByRole('button', {name: /^(Disable|無効化する)$/}).dispatchEvent('click');
   await page.waitForFunction(() => new URLSearchParams(location.search).get('twPlusStandardLayout') === '0');
@@ -29,6 +31,20 @@ const showUndockButtons = async page => {
   const item = page.getByRole('menuitemcheckbox', {name: /Show undock buttons|アンドックボタンを表示/});
   if (await item.getAttribute('aria-checked') !== 'true') await item.dispatchEvent('click');
   else await page.keyboard.press('Escape');
+};
+
+const panelURL = 'tw-editor://./plus-gui/dockview-popout.html';
+const openPanel = async (app, page) => {
+  const press = target => headed ? target.click() : target.dispatchEvent('click');
+  await page.getByRole('tabpanel', {name: 'Sprite1', exact: true}).locator('.blocklySvg').first().waitFor({state: 'visible'});
+  await press(page.getByRole('button', {name: /^(Editor panel layout|編集パネルのレイアウト)$/}).first());
+  const [panel] = await Promise.all([
+    app.waitForEvent('window', {timeout: 15000}),
+    press(page.getByRole('menuitem', {name: /^(Open panel in another window|パネルを別画面で開く)$/}))
+  ]);
+  await panel.waitForURL(panelURL);
+  await panel.locator('.blocklySvg').first().waitFor({state: 'visible'});
+  return panel;
 };
 
 const opens = (page, kind, url = 'about:blank') => page.evaluate(
@@ -69,14 +85,15 @@ test('editor popouts require a reservation and isolate each child', {
   t.diagnostic(evidence);
   const {_electron} = createRequire(path.join(editor, 'package.json'))('playwright');
   const executablePath = process.env.TW_PLUS_TEST_ELECTRON || require('electron');
-  const launch = async (popout, verify, project = fixture) => {
+  const launch = async (popout, verify, project = fixture, extraEnv = {}) => {
     const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'tw-editor-popouts-'));
     try {
       const env = {
         ...process.env,
         TW_PLUS_DESKTOP_DATA_DIR: profile,
         TW_PLUS_DESKTOP_RENDERER: '1',
-        TW_PLUS_DESKTOP_PROJECT_ISOLATION: '0'
+        TW_PLUS_DESKTOP_PROJECT_ISOLATION: '0',
+        ...extraEnv
       };
       for (const flag of flags) {
         const key = `TW_PLUS_DESKTOP_${flag}_POPOUT`;
@@ -184,25 +201,12 @@ test('editor popouts require a reservation and isolate each child', {
   }));
 
   await t.test('the default panel window shows the code, returns on native close and closes with the editor', () => launch(false, async (app, page) => {
-    const press = target => headed ? target.click() : target.dispatchEvent('click');
-    const url = 'tw-editor://./plus-gui/dockview-popout.html';
-    const code = page.getByRole('tabpanel', {name: 'Sprite1', exact: true});
-    const open = async () => {
-      await code.locator('.blocklySvg').first().waitFor({state: 'visible'});
-      await press(page.getByRole('button', {name: /^(Editor panel layout|編集パネルのレイアウト)$/}).first());
-      const [panel] = await Promise.all([
-        app.waitForEvent('window', {timeout: 15000}),
-        press(page.getByRole('menuitem', {name: /^(Open panel in another window|パネルを別画面で開く)$/}))
-      ]);
-      await panel.waitForURL(url);
-      await panel.locator('.blocklySvg').first().waitFor({state: 'visible'});
-      return panel;
-    };
+    const open = () => openPanel(app, page);
     assert.deepEqual(await page.evaluate(([url, ticket]) => [
       window.open(`${url}?other`, 'panel') !== null,
       window.open(url, `tw-plus-stage-${ticket}`) !== null,
       EditorPreload.reservePopout('dockview', ticket)
-    ], [url, randomUUID()]), [false, false, false]);
+    ], [panelURL, randomUUID()]), [false, false, false]);
 
     const first = await open();
     const child = await app.browserWindow(first);
@@ -225,6 +229,172 @@ test('editor popouts require a reservation and isolate each child', {
     await Promise.all([third.waitForEvent('close'), page.reload()]);
     assert.equal(app.windows().length, 1);
   }));
+
+  await t.test('only the editor page itself opens panel windows, and they all close with it', () => launch(false, async (app, page) => {
+    const panels = () => app.evaluate(({BrowserWindow}, url) => BrowserWindow.getAllWindows()
+      .filter(window => window.webContents.getURL() === url).length, panelURL);
+    const settle = async (count, message) => {
+      const deadline = Date.now() + 5000;
+      while (await panels() !== count || app.windows().length !== count + 1) {
+        assert.ok(Date.now() < deadline, message);
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+    };
+    // Count the windows that finish loading, so that one which closes late is not missed.
+    await app.evaluate(({app}) => {
+      globalThis.loadedPanels = 0;
+      app.on('browser-window-created', (_event, window) =>
+        window.webContents.once('did-finish-load', () => { globalThis.loadedPanels++; }));
+    });
+    await page.evaluate(() => {
+      const other = document.createElement('iframe');
+      other.src = 'data:text/html,<title>other origin</title>';
+      const sandboxed = document.createElement('iframe');
+      sandboxed.setAttribute('sandbox', 'allow-scripts allow-popups');
+      sandboxed.srcdoc = '<title>sandboxed</title>';
+      document.body.append(other, sandboxed);
+    });
+    for (const title of ['other origin', 'sandboxed']) {
+      let frame;
+      for (const deadline = Date.now() + 5000; !frame; await new Promise(resolve => setTimeout(resolve, 100))) {
+        assert.ok(Date.now() < deadline, `The ${title} frame must load`);
+        for (const item of page.frames().slice(1)) if (await item.title().catch(() => '') === title) frame = item;
+      }
+      assert.match(await frame.evaluate(() => {
+        try { return typeof parent.EditorPreload; } catch (error) { return error.name; }
+      }), /^SecurityError$/);
+      const created = app.evaluate(({app}) => new Promise(resolve => {
+        const timeout = setTimeout(() => resolve('denied'), 2000);
+        app.once('browser-window-created', (_event, window) => window.once('closed', () => {
+          clearTimeout(timeout);
+          resolve('closed');
+        }));
+      }));
+      await frame.evaluate(url => { window.open(url, 'panel-from-frame'); }, panelURL);
+      assert.match(await created, /^(denied|closed)$/);
+      await settle(0, `A panel window opened by the ${title} frame must close`);
+    }
+    assert.equal(await app.evaluate(() => globalThis.loadedPanels), 0);
+
+    assert.deepEqual(await page.evaluate(url => [1, 2, 3].map(index => window.open(url, `panel-${index}`) !== null), panelURL),
+      [true, true, true]);
+    await settle(3, 'The editor can open several panel windows');
+    assert.equal(await page.evaluate(ticket => EditorPreload.reservePopout('palette', ticket), randomUUID()), true);
+    await page.reload();
+    await settle(0, 'Every panel window must close with the editor');
+
+    // A frame with another origin inside the panel window cannot reach the editor through its opener.
+    const panel = await openPanel(app, page);
+    await panel.evaluate(() => {
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts allow-popups');
+      frame.srcdoc = '<title>inside the panel</title>';
+      document.body.append(frame);
+    });
+    await panel.frameLocator('iframe[sandbox]').locator('body').waitFor({state: 'attached'});
+    let inner;
+    for (const item of panel.frames().slice(1)) if (await item.title() === 'inside the panel') inner = item;
+    assert.ok(inner);
+    assert.deepEqual(await inner.evaluate(url => {
+      const read = action => { try { return typeof action(); } catch (error) { return error.name; } };
+      return [typeof window.EditorPreload, read(() => parent.opener.EditorPreload), window.open(url) !== null];
+    }, panelURL), ['undefined', 'SecurityError', false]);
+  }));
+
+  await t.test('the panel window can be turned off without affecting the other windows', () => launch(false, async (app, page) => {
+    assert.equal(await page.evaluate(url => window.open(url, 'panel') !== null, panelURL), false);
+    assert.equal(app.windows().length, 1);
+    assert.equal(await page.evaluate(ticket => EditorPreload.reservePopout('palette', ticket), randomUUID()), true);
+  }, fixture, {TW_PLUS_DESKTOP_PANEL_POPOUT: '0'}));
+
+  await t.test('edits made in the panel window return to the editor and are saved', async () => {
+    const work = await fs.mkdtemp(path.join(os.tmpdir(), 'tw-editor-popouts-panel-'));
+    const project = path.join(work, 'fixture.sb3');
+    const Zip = require('adm-zip');
+    const read = async () => JSON.parse(new Zip(await fs.readFile(project)).readAsText('project.json'))
+      .targets.find(target => target.name === 'Sprite1');
+    try {
+      // The shared fixture has no sound. Give this copy a short silent one.
+      const samples = 800;
+      const wav = Buffer.alloc(44 + samples * 2);
+      wav.write('RIFF', 0);
+      wav.writeUInt32LE(36 + samples * 2, 4);
+      wav.write('WAVEfmt ', 8);
+      [[16, 16, 4], [1, 20, 2], [1, 22, 2], [8000, 24, 4], [16000, 28, 4], [2, 32, 2], [16, 34, 2]]
+        .forEach(([value, offset, size]) => wav.writeUIntLE(value, offset, size));
+      wav.write('data', 36);
+      wav.writeUInt32LE(samples * 2, 40);
+      const assetId = createHash('md5').update(wav).digest('hex');
+      const zip = new Zip(await fs.readFile(fixture));
+      const json = JSON.parse(zip.readAsText('project.json'));
+      const sprite = json.targets.find(target => target.name === 'Sprite1');
+      sprite.blocks = {};
+      sprite.sounds = [{name: 'tone', assetId, dataFormat: 'wav', format: '', rate: 8000, sampleCount: samples, md5ext: `${assetId}.wav`}];
+      zip.updateFile('project.json', Buffer.from(JSON.stringify(json)));
+      zip.addFile(`${assetId}.wav`, wav);
+      zip.writeZip(project);
+
+      const state = page => page.evaluate(() => {
+        const target = window.ReduxStore.getState().scratchGui.vm.runtime.targets.find(item => item.getName() === 'Sprite1');
+        return {
+          blocks: Object.values(target.blocks._blocks).filter(block => !block.shadow).map(block => block.opcode),
+          costume: target.sprite.costumes[0].name,
+          sound: target.sprite.sounds[0].name
+        };
+      });
+      const expected = {blocks: ['motion_movesteps'], costume: 'Panel costume', sound: 'Panel sound'};
+      await launch(false, async (app, page) => {
+        const panel = await openPanel(app, page);
+        await panel.locator('.scratchCategoryId-motion').click();
+        const block = panel.locator('.blocklyDraggable:visible').first();
+        // The block list slides into view. Wait until it has stopped before dragging from it.
+        let from;
+        for (let last; ; last = from) {
+          from = await block.boundingBox();
+          if (from && last && from.x === last.x && from.y === last.y && from.x >= 0) break;
+          await panel.waitForTimeout(150);
+        }
+        // Synthetic input in the hidden window. The operating system's pointer does not move.
+        await panel.mouse.move(from.x + 8, from.y + 8);
+        await panel.mouse.down();
+        await panel.mouse.move(from.x + 300, from.y + 60, {steps: 10});
+        await panel.mouse.move(from.x + 450, from.y + 90, {steps: 10});
+        await panel.mouse.up();
+        await page.waitForFunction(() => window.ScratchBlocks.getMainWorkspace().getAllBlocks()
+          .some(item => item.type === 'motion_movesteps'));
+
+        const rename = async (tab, from, to) => {
+          await panel.getByRole('tab', {name: tab}).dispatchEvent('click');
+          const input = panel.locator(`input[type="text"][value="${from}"]:visible`).first();
+          await input.waitFor({state: 'visible'});
+          const field = await input.elementHandle();
+          await field.fill(to);
+          await field.press('Enter');
+        };
+        await rename(/^(Costumes|コスチューム画像)$/, sprite.costumes[0].name, expected.costume);
+        await rename(/^(Sounds|音)$/, 'tone', expected.sound);
+        assert.deepEqual(await state(page), expected);
+
+        const child = await app.browserWindow(panel);
+        await Promise.all([panel.waitForEvent('close'), child.evaluate(window => window.close())]);
+        assert.deepEqual(await state(page), expected);
+        // The panel is back in the editor and still edits the same project after its window has closed.
+        await page.getByRole('tabpanel', {name: 'Sprite1', exact: true}).waitFor({state: 'visible'});
+        await page.keyboard.press('Meta+s');
+        const deadline = Date.now() + 10000;
+        while ((await read()).sounds[0].name !== expected.sound) {
+          assert.ok(Date.now() < deadline, 'The saved project must contain the edits from the panel window');
+          await new Promise(resolve => setTimeout(resolve, 200));
+        }
+        const saved = await read();
+        assert.equal(saved.costumes[0].name, expected.costume);
+        assert.ok(Object.values(saved.blocks).some(item => item.opcode === 'motion_movesteps'));
+      }, project);
+      await launch(false, async (_app, page) => assert.deepEqual(await state(page), expected), project);
+    } finally {
+      await fs.rm(work, {recursive: true, force: true});
+    }
+  });
 
   await t.test('opt-in popouts enforce reservations and child isolation', () => launch(true, async (app, page) => {
     await verifyBackpackAbsent(page);
