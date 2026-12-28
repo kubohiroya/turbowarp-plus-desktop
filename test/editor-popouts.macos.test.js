@@ -64,7 +64,7 @@ const verifyBackpackAbsent = async page => {
 
 test('editor popouts require a reservation and isolate each child', {
   skip: process.platform !== 'darwin' || !editor || !fixture,
-  timeout: 90000
+  timeout: headed ? 240000 : 90000
 }, async t => {
   assert.ok(!offline || !headed, 'Offline verification uses the hidden test entry point');
   const editorRevision = process.env.E2E_EXPECT_SITE_REVISION;
@@ -131,7 +131,13 @@ test('editor popouts require a reservation and isolate each child', {
         }
         await verify(app, page);
       } finally {
-        await app.close();
+        if (headed) {
+          // Closing would wait for an answer to the unsaved-changes prompt.
+          await app.evaluate(({app}) => { setImmediate(() => app.exit(0)); }).catch(() => {});
+          await app.close().catch(() => {});
+        } else {
+          await app.close();
+        }
       }
     } finally {
       await fs.rm(profile, {recursive: true, force: true});
