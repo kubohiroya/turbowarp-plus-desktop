@@ -133,8 +133,9 @@ test('editor popouts require a reservation and isolate each child', {
       } finally {
         if (headed) {
           // Closing would wait for an answer to the unsaved-changes prompt.
-          await app.evaluate(({app}) => { setImmediate(() => app.exit(0)); }).catch(() => {});
-          await app.close().catch(() => {});
+          const closed = app.waitForEvent('close');
+          app.process().kill('SIGKILL');
+          await closed;
         } else {
           await app.close();
         }
