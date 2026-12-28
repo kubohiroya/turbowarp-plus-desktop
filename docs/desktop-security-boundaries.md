@@ -29,7 +29,7 @@
 | コード | `TW_PLUS_DESKTOP_CODE_POPOUT=1` |
 | ブロックパレット | 既定で有効 |
 
-- editor の main frame、固定 URL、`tw-editor://.` の origin を照合した IPC で、画面の種別と UUID の組を一度予約する。予約は5秒で失効する。1 editor あたりコードは2枚まで、他の別窓は種別ごとに1枚まで開ける。
+- editor の main frame、固定 URL（新旧レイアウトの値 `twPlusStandardLayout` だけは切り替えを許す）、`tw-editor://.` の origin を照合した IPC で、画面の種別と UUID の組を一度予約する。予約は5秒で失効する。1 editor あたりコードは2枚まで、他の別窓は種別ごとに1枚まで開ける。
 - Electron の `setWindowOpenHandler` は `about:blank`、予約した名前、POST 本文のない要求の組を確認する。main が種別に対応する同梱ページと予約 UUID を設定し、接続後は共通 renderer が子の `opener` を外す。
 - 子では別窓、外部遷移、renderer による権限要求を拒否する。子の preload は窓の状態取得・最大化・最小化・復元と状態通知を提供する。操作時は送信元フレームと固定 URL を照合する。親の再読み込みや終了で予約と子を破棄する。
 
