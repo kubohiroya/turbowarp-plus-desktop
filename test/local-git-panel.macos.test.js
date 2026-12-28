@@ -217,6 +217,9 @@ test('the Plus renderer protects Git metadata and can commit and switch branches
       if (!await switchAfter.isChecked()) await switchAfter.check();
       await form.getByRole('button', {name: /^(Create Branch|ブランチを作る)$/}).click();
       await eventually('branch switch', () => git('branch', '--show-current') === 'desktop-branch');
+      // HEAD moves before the panel has read the repository again. Changing refs or the config from outside during
+      // that read is reported as an error, and the form stays open over the panel.
+      await form.waitFor({state: 'hidden'});
       assert.equal(git('rev-parse', 'desktop-branch'), git('rev-parse', 'main'));
       assert.equal(git('status', '--porcelain'), '');
 
