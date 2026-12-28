@@ -12,13 +12,13 @@
 | アドオン設定、Desktop 設定、About、プライバシー、移行・更新、アクセス・権限確認 | 同梱ページと用途別の preload。ウィンドウをまたぐ editor IPC は公開しない。 |
 | Packager とプレビュー | Packager は `tw-packager` と専用 preload を使い、選択元 editor から MessagePort で作品を受け取る。プレビューは別の BrowserWindow で preload を外す。 |
 | 拡張の文書・データプレビュー | 文書は `tw-extensions` と文書用 preload を使う。データプレビューは `data:` と用途専用のウィンドウ設定を使う。 |
-| editor の別窓 | バックパック、ステージ、スプライト一覧、プロパティ、コード、ブロックパレット、ペアプログラミング、編集パネルは、それぞれ固定した Plus の同梱ページと共通の窓操作専用 preload を使う。 |
+| editor の別窓 | バックパック、ステージ、スプライト一覧、プロパティ、コード、ブロックパレット、ペアプログラミング、変数一覧、編集パネルは、それぞれ固定した Plus の同梱ページと共通の窓操作専用 preload を使う。 |
 
 セッションの権限チェックとナビゲーションの委譲は [main の初期化](../src-main/index.js)、独自プロトコルと MIME は [protocols.js](../src-main/protocols.js) で管理する。
 
 ## editor の別窓
 
-開発起動時は `TW_PLUS_DESKTOP_RENDERER=1` で Plus renderer を有効にする。スプライト一覧、ブロックパレット、ペアプログラミング、編集パネルの別窓は既定で有効。他の画面は表のフラグで有効になる。切り戻し時はスプライト一覧なら `TW_PLUS_DESKTOP_TARGET_PANELS_POPOUT=0`、ブロックパレットなら `TW_PLUS_DESKTOP_PALETTE_POPOUT=0`、ペアプログラミングなら `TW_PLUS_DESKTOP_PAIR_POPOUT=0`、編集パネルなら `TW_PLUS_DESKTOP_PANEL_POPOUT=0` を指定し、他の画面なら対象フラグを外してアプリを再起動する。
+開発起動時は `TW_PLUS_DESKTOP_RENDERER=1` で Plus renderer を有効にする。スプライト一覧、ブロックパレット、ペアプログラミング、変数一覧、編集パネルの別窓は既定で有効。他の画面は表のフラグで有効になる。切り戻し時はスプライト一覧なら `TW_PLUS_DESKTOP_TARGET_PANELS_POPOUT=0`、ブロックパレットなら `TW_PLUS_DESKTOP_PALETTE_POPOUT=0`、ペアプログラミングなら `TW_PLUS_DESKTOP_PAIR_POPOUT=0`、変数一覧なら `TW_PLUS_DESKTOP_VARIABLES_POPOUT=0`、編集パネルなら `TW_PLUS_DESKTOP_PANEL_POPOUT=0` を指定し、他の画面なら対象フラグを外してアプリを再起動する。
 
 | 画面 | 起動フラグ |
 | --- | --- |
@@ -29,6 +29,7 @@
 | コード | `TW_PLUS_DESKTOP_CODE_POPOUT=1` |
 | ブロックパレット | 既定で有効 |
 | ペアプログラミング | 既定で有効 |
+| 変数一覧 | 既定で有効 |
 | 編集パネル | 既定で有効 |
 
 - editor の main frame、固定 URL（新旧レイアウトの値 `twPlusStandardLayout` だけは切り替えを許す）、`tw-editor://.` の origin を照合した IPC で、画面の種別と UUID の組を一度予約する。予約は5秒で失効する。1 editor あたりコードは2枚まで、他の別窓は種別ごとに1枚まで開ける。

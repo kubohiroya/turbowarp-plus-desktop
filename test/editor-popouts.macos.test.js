@@ -12,7 +12,7 @@ const fixture = process.env.TW_PLUS_TEST_SB3;
 const headed = process.env.TW_PLUS_TEST_SHOW_WINDOWS === '1';
 const offline = process.env.TW_PLUS_TEST_OFFLINE === '1';
 const repo = path.resolve(__dirname, '..');
-const kinds = ['backpack', 'stage', 'sprite-list', 'sprite-properties', 'code', 'palette', 'pair'];
+const kinds = ['backpack', 'stage', 'sprite-list', 'sprite-properties', 'code', 'palette', 'pair', 'variables'];
 const layoutLabel = /^(Window layout|レイアウト変更)$/;
 const openLabel = /^(Open in another window|別画面で開く)$/;
 const flags = ['BACKPACK', 'STAGE', 'TARGET_PANELS', 'CODE'];
@@ -248,6 +248,59 @@ test('editor popouts require a reservation and isolate each child', {
 
     const third = await open();
     await Promise.all([third.waitForEvent('close'), page.reload()]);
+    assert.equal(app.windows().length, 1);
+  }));
+
+  await t.test('the default variable list window follows the values of the project', () => launch(false, async (app, page) => {
+    const press = target => headed ? target.click() : target.dispatchEvent('click');
+    const open = async () => {
+      await page.locator('.blocklySvg').first().waitFor({state: 'attached'});
+      await page.getByText(/^(Panels|パネル)$/).first().click();
+      await page.getByRole('button', {name: /^(Variable list|変数一覧)$/i}).click();
+      const [variables] = await Promise.all([
+        app.waitForEvent('window', {timeout: 15000}),
+        press(page.getByRole('menuitemradio', {name: /^(Show in a separate window|別ウィンドウで表示)$/}))
+      ]);
+      await variables.waitForURL(/\/plus-gui\/variables-popout\.html#[0-9a-f-]+$/);
+      await variables.locator('.tw-variable-panel').waitFor({state: 'visible'});
+      return variables;
+    };
+    const first = await open();
+    assert.equal(await (await app.browserWindow(first)).evaluate(win => win.isVisible()), headed);
+    assert.equal(await first.evaluate(() => window.opener === null && typeof EditorPreload === 'undefined'), true);
+    await Promise.all([first.waitForEvent('close'), page.reload()]);
+    assert.equal(app.windows().length, 1);
+
+    await page.locator('.blocklySvg').first().waitFor({state: 'visible'});
+    const set = (name, value) => page.evaluate(([name, value]) => {
+      const {vm} = window.ReduxStore.getState().scratchGui;
+      const target = vm.editingTarget;
+      if (!target.variables[name]) target.createVariable(name, name, '');
+      target.variables[name].value = value;
+      vm.emitWorkspaceUpdate();
+      vm.emitTargetsUpdate();
+    }, [name, value]);
+    await set('score', 12);
+    await set('lives', 3);
+    await page.getByRole('tab', {name: /^(Variables|変数)$/}).first().click();
+    const choose = name => page.locator('tr', {hasText: name}).locator('input[data-variable-panel]').click();
+    // The panel remembers that it was in a window, so choosing a variable opens it there.
+    const [variables] = await Promise.all([app.waitForEvent('window', {timeout: 15000}), choose('score')]);
+    await variables.waitForURL(/\/plus-gui\/variables-popout\.html#[0-9a-f-]+$/);
+    await choose('lives');
+    const values = variables.locator('.tw-variable-panel__value');
+    await variables.waitForFunction(() => document.querySelectorAll('.tw-variable-panel__value').length === 2);
+    assert.deepEqual(await values.allTextContents(), ['12', '3']);
+    await set('score', 34);
+    await variables.waitForFunction(() => document.querySelector('.tw-variable-panel__value').textContent === '34');
+    // Reordering and removing work in the window too.
+    await variables.locator('.tw-variable-panel__row .tw-variable-panel__handle').first().press('ArrowDown');
+    await variables.waitForFunction(() => document.querySelector('.tw-variable-panel__value').textContent === '3');
+    await press(variables.getByRole('button', {name: /^(Remove lives from the panel|「lives」をパネルから外す)$/}));
+    await variables.waitForFunction(() => document.querySelectorAll('.tw-variable-panel__value').length === 1);
+    assert.deepEqual(await values.allTextContents(), ['34']);
+    const child = await app.browserWindow(variables);
+    await Promise.all([variables.waitForEvent('close'), child.evaluate(win => win.close())]);
     assert.equal(app.windows().length, 1);
   }));
 

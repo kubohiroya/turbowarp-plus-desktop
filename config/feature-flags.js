@@ -17,6 +17,7 @@ exports.editorPopouts = new Set(exports.plusRenderer ? [
   ['code', process.env.TW_PLUS_DESKTOP_CODE_POPOUT === '1'],
   ['palette', process.env.TW_PLUS_DESKTOP_PALETTE_POPOUT !== '0'],
   ['pair', process.env.TW_PLUS_DESKTOP_PAIR_POPOUT !== '0'],
+  ['variables', process.env.TW_PLUS_DESKTOP_VARIABLES_POPOUT !== '0'],
   ['dockview', process.env.TW_PLUS_DESKTOP_PANEL_POPOUT !== '0']
 ].filter(([, enabled]) => enabled).map(([kind]) => kind) : []);
 exports.projectIsolation = process.env.TW_PLUS_DESKTOP_PROJECT_ISOLATION === '1';
