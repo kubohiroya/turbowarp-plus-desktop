@@ -183,6 +183,49 @@ test('editor popouts require a reservation and isolate each child', {
     assert.equal(app.windows().length, 1);
   }));
 
+  await t.test('the default panel window shows the code, returns on native close and closes with the editor', () => launch(false, async (app, page) => {
+    const press = target => headed ? target.click() : target.dispatchEvent('click');
+    const url = 'tw-editor://./plus-gui/dockview-popout.html';
+    const code = page.getByRole('tabpanel', {name: 'Sprite1', exact: true});
+    const open = async () => {
+      await code.locator('.blocklySvg').first().waitFor({state: 'visible'});
+      await press(page.getByRole('button', {name: /^(Editor panel layout|編集パネルのレイアウト)$/}).first());
+      const [panel] = await Promise.all([
+        app.waitForEvent('window', {timeout: 15000}),
+        press(page.getByRole('menuitem', {name: /^(Open panel in another window|パネルを別画面で開く)$/}))
+      ]);
+      await panel.waitForURL(url);
+      await panel.locator('.blocklySvg').first().waitFor({state: 'visible'});
+      return panel;
+    };
+    assert.deepEqual(await page.evaluate(([url, ticket]) => [
+      window.open(`${url}?other`, 'panel') !== null,
+      window.open(url, `tw-plus-stage-${ticket}`) !== null,
+      EditorPreload.reservePopout('dockview', ticket)
+    ], [url, randomUUID()]), [false, false, false]);
+
+    const first = await open();
+    const child = await app.browserWindow(first);
+    assert.deepEqual(await child.evaluate(window => {
+      const {nodeIntegration, contextIsolation, sandbox, webSecurity} = window.webContents.getLastWebPreferences();
+      return {nodeIntegration, contextIsolation, sandbox, webSecurity, visible: window.isVisible()};
+    }), {nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, visible: headed});
+    assert.deepEqual(await first.evaluate(() => [typeof window.require, typeof window.EditorPreload,
+      window.open('about:blank') !== null]), ['undefined', 'undefined', false]);
+    await first.getByRole('tab', {name: /^(Costumes|コスチューム画像)$/}).dispatchEvent('click');
+    await first.getByRole('tab', {name: /^(Free layout|自由配置)$/}).dispatchEvent('click');
+    await Promise.all([first.waitForEvent('close'), child.evaluate(win => win.close())]);
+
+    // Leaving the page is refused, and the panel comes back.
+    const second = await open();
+    await Promise.all([second.waitForEvent('close'),
+      second.evaluate(() => { location.href = 'tw-editor://./plus-gui/gui.html'; })]);
+
+    const third = await open();
+    await Promise.all([third.waitForEvent('close'), page.reload()]);
+    assert.equal(app.windows().length, 1);
+  }));
+
   await t.test('opt-in popouts enforce reservations and child isolation', () => launch(true, async (app, page) => {
     await verifyBackpackAbsent(page);
     for (const kind of kinds) assert.equal(await opens(page, kind), false);
