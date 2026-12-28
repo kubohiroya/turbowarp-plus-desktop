@@ -12,7 +12,7 @@ const fixture = process.env.TW_PLUS_TEST_SB3;
 const headed = process.env.TW_PLUS_TEST_SHOW_WINDOWS === '1';
 const offline = process.env.TW_PLUS_TEST_OFFLINE === '1';
 const repo = path.resolve(__dirname, '..');
-const kinds = ['backpack', 'stage', 'sprite-list', 'sprite-properties', 'code'];
+const kinds = ['backpack', 'stage', 'sprite-list', 'sprite-properties', 'code', 'palette'];
 const layoutLabel = /^(Window layout|レイアウト変更)$/;
 const separateLabel = /Open in a separate window|別窓で開く|別ウィンドウで開く/;
 const openLabel = /^(Open in another window|別画面で開く)$/;
@@ -134,6 +134,39 @@ test('editor popouts require a reservation and isolate each child', {
     await Promise.all([list.waitForEvent('close'), child.evaluate(win => win.close())]);
     await backdrop.waitFor({state: 'visible'});
     await undock.waitFor({state: 'visible'});
+    assert.equal(app.windows().length, 1);
+  }));
+
+  await t.test('the default block palette window closes with the editor and adds blocks to the code', () => launch(false, async (app, page) => {
+    const press = target => headed ? target.click() : target.dispatchEvent('click');
+    const open = async () => {
+      await page.locator('.blocklySvg').first().waitFor({state: 'visible'});
+      await press(page.getByRole('button', {name: /^(Editor panel layout|編集パネルのレイアウト)$/}).first());
+      const [palette] = await Promise.all([
+        app.waitForEvent('window', {timeout: 15000}),
+        press(page.getByRole('menuitem', {name: /^(Open block palette in another window|ブロックパレットを別画面で開く)$/}))
+      ]);
+      await palette.waitForURL(/\/plus-gui\/palette-popout\.html#[0-9a-f-]+$/);
+      await palette.locator('button[data-category-id="motion"]').first().waitFor({state: 'visible'});
+      return palette;
+    };
+    const first = await open();
+    assert.equal(await (await app.browserWindow(first)).evaluate(win => win.isVisible()), headed);
+    assert.equal(await first.evaluate(() => window.opener === null && typeof EditorPreload === 'undefined'), true);
+    assert.equal(await page.evaluate(ticket => EditorPreload.reservePopout('palette', ticket), randomUUID()), false);
+    await Promise.all([first.waitForEvent('close'), page.reload()]);
+    assert.equal(app.windows().length, 1);
+
+    const palette = await open();
+    const windows = palette.locator('[data-category-window]');
+    assert.equal(await windows.count(), 0);
+    await press(palette.locator('button[data-category-id="motion"]').first());
+    const blocks = () => page.evaluate(() => window.ScratchBlocks.getMainWorkspace().getAllBlocks().length);
+    const before = await blocks();
+    await press(windows.locator('button[data-item]').first());
+    await page.waitForFunction(count => window.ScratchBlocks.getMainWorkspace().getAllBlocks().length > count, before);
+    const child = await app.browserWindow(palette);
+    await Promise.all([palette.waitForEvent('close'), child.evaluate(win => win.close())]);
     assert.equal(app.windows().length, 1);
   }));
 
