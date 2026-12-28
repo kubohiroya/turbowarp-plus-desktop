@@ -101,6 +101,12 @@ function installEditorPopouts (editor, editorURL, enabled) {
 
   const parent = editor.window;
   const contents = parent.webContents;
+  // The editor puts the chosen layout in its URL without loading the page again.
+  const editorURLs = ['1', '0'].map(layout => {
+    const url = new URL(editorURL);
+    url.searchParams.set('twPlusStandardLayout', layout);
+    return url.href;
+  });
   const reservations = new Map();
   const children = new Map();
   const clearReservation = frameName => {
@@ -115,7 +121,7 @@ function installEditorPopouts (editor, editorURL, enabled) {
   };
 
   editor.ipc.on('reserve-editor-popout', (event, kind, ticket) => {
-    if (!fromMainFrame(event, contents, editorURL.href) || !enabled.has(kind) ||
+    if (!editorURLs.some(url => fromMainFrame(event, contents, url)) || !enabled.has(kind) ||
         typeof ticket !== 'string' || !ticketPattern.test(ticket)) {
       event.returnValue = false;
       return;
@@ -144,15 +150,18 @@ function installEditorPopouts (editor, editorURL, enabled) {
     window.once('closed', () => children.delete(frameName));
     new EditorPopoutWindow(window, parent, url.href);
   });
+  let currentURL = editorURL.href;
   contents.on('did-start-navigation', event => {
-    // The editor uses the History API for modal state without changing its URL.
-    if (event.isMainFrame && (!event.isSameDocument || event.url !== editorURL.href)) close();
+    if (!event.isMainFrame) return;
+    // The editor uses the History API for modal state without changing its URL. Another layout starts without windows.
+    if (!event.isSameDocument || event.url !== currentURL) close();
+    currentURL = event.url;
   });
   parent.once('closed', close);
 
   return details => {
     const reservation = reservations.get(details.frameName);
-    if (contents.getURL() !== editorURL.href || !reservation || reservation.consumed ||
+    if (!editorURLs.includes(contents.getURL()) || !reservation || reservation.consumed ||
         details.url !== 'about:blank' || details.postBody) {
       return {action: 'deny'};
     }
