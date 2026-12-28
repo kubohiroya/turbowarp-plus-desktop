@@ -38,6 +38,7 @@ const popoutHost = path.join(gui, 'popout-host.js');
 for (const request of [
   '@tw-plus/backpack-window-host',
   './desktop-panel-host.ts',
+  './editor-layout/desktop-panel-host.ts',
   '../editor-layout/desktop-panel-host.ts',
   '../../editor-layout/desktop-panel-host.ts'
 ]) {
