@@ -204,8 +204,14 @@ test('the Plus renderer protects Git metadata and can commit and switch branches
 
       // A branch made and switched to from the panel.
       await branch.click();
-      await page.getByRole('menuitem', {name: /^(New Branch…|新しいブランチ…)$/}).click();
+      const newBranch = page.getByRole('menuitem', {name: /^(New Branch…|新しいブランチ…)$/});
       const form = page.locator('.twgit-branch-popup[role="dialog"]');
+      // The panel can read the repository twice after a commit. The menu item is enabled for a moment in between,
+      // and a click that arrives once it is disabled again does nothing.
+      for (const deadline = Date.now() + 20000; !await form.isVisible();) {
+        assert.ok(Date.now() < deadline, 'The form for a new branch must open');
+        await newBranch.click({timeout: 1000}).catch(() => {});
+      }
       await form.getByLabel(/^\s*(New branch name|新しいブランチの名前)\s*$/).fill('desktop-branch');
       const switchAfter = form.getByLabel(/^\s*(Switch to it|作ったら切り替える)\s*$/);
       if (!await switchAfter.isChecked()) await switchAfter.check();
