@@ -4,7 +4,7 @@ const path = require('path');
 const nodeURL = require('url');
 const zlib = require('zlib');
 const nodeCrypto = require('crypto');
-const {app, dialog, safeStorage} = require('electron');
+const {app, BrowserWindow, dialog, safeStorage} = require('electron');
 const ProjectRunningWindow = require('./project-running-window');
 const AddonsWindow = require('./addons');
 const DesktopSettingsWindow = require('./desktop-settings');
@@ -322,6 +322,20 @@ class EditorWindow extends ProjectRunningWindow {
     };
 
     let processingWillPreventUnload = false;
+    let quitAfterClose = false;
+    this.closeForQuit = () => {
+      if (quitAfterClose || processingWillPreventUnload) return;
+      quitAfterClose = true;
+      this.window.close();
+    };
+    this.window.once('closed', () => {
+      if (!quitAfterClose) return;
+      // Let the editor tear down its children first. window-all-closed handles the last window.
+      setImmediate(() => {
+        if (BrowserWindow.getAllWindows().length) app.quit();
+      });
+    });
+
     this.window.webContents.on('will-prevent-unload', () => {
       // Using showMessageBoxSync synchronously in the event handler causes broken focus on Windows.
       // See https://github.com/TurboWarp/desktop/issues/1245
@@ -352,6 +366,8 @@ class EditorWindow extends ProjectRunningWindow {
         });
         if (choice === 1) {
           this.window.destroy();
+        } else {
+          quitAfterClose = false;
         }
         processingWillPreventUnload = false;
       });
