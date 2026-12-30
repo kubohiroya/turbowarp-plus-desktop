@@ -12,7 +12,7 @@ const fixture = process.env.TW_PLUS_TEST_SB3;
 const headed = process.env.TW_PLUS_TEST_SHOW_WINDOWS === '1';
 const offline = process.env.TW_PLUS_TEST_OFFLINE === '1';
 const repo = path.resolve(__dirname, '..');
-const kinds = ['backpack', 'stage', 'sprite-list', 'sprite-properties', 'code', 'palette', 'pair', 'variables', 'chat', 'problems'];
+const kinds = ['backpack', 'stage', 'sprite-list', 'sprite-properties', 'code', 'palette', 'pair', 'variables', 'chat', 'problems', 'server-compiler'];
 const layoutLabel = /^(Window layout|レイアウト変更)$/;
 const openLabel = /^(Open in another window|別画面で開く)$/;
 const flags = ['BACKPACK', 'STAGE', 'TARGET_PANELS', 'CODE'];
