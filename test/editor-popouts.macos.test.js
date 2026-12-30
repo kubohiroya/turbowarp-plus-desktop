@@ -64,7 +64,7 @@ const verifyBackpackAbsent = async page => {
 
 test('editor popouts require a reservation and isolate each child', {
   skip: process.platform !== 'darwin' || !editor || !fixture,
-  timeout: headed ? 240000 : 90000
+  timeout: headed ? 240000 : 180000
 }, async t => {
   assert.ok(!offline || !headed, 'Offline verification uses the hidden test entry point');
   const editorRevision = process.env.E2E_EXPECT_SITE_REVISION;
@@ -302,6 +302,50 @@ test('editor popouts require a reservation and isolate each child', {
     assert.deepEqual(await values.allTextContents(), ['34']);
     const child = await app.browserWindow(variables);
     await Promise.all([variables.waitForEvent('close'), child.evaluate(win => win.close())]);
+    assert.equal(app.windows().length, 1);
+  }));
+
+  await t.test('the default errors and warnings window follows the project and shows the chosen block', () => launch(false, async (app, page) => {
+    const open = async () => {
+      await page.locator('.blocklySvg').first().waitFor({state: 'attached'});
+      await page.getByText(/^(Panels|パネル)$/).first().click();
+      await page.getByRole('button', {name: /^(Errors and warnings|エラー・警告)$/i}).click();
+      const item = page.getByRole('menuitemradio', {name: /^(Show in a separate window|別ウィンドウで表示)$/});
+      const [problems] = await Promise.all([
+        app.waitForEvent('window', {timeout: 15000}),
+        headed ? item.click() : item.dispatchEvent('click')
+      ]);
+      await problems.waitForURL(/\/plus-gui\/problems-popout\.html#[0-9a-f-]+$/);
+      await problems.locator('.tw-problems').waitFor({state: 'visible'});
+      return problems;
+    };
+    const first = await open();
+    assert.equal(await (await app.browserWindow(first)).evaluate(win => win.isVisible()), headed);
+    assert.equal(await first.evaluate(() => window.opener === null && typeof EditorPreload === 'undefined'), true);
+    assert.equal(await page.evaluate(ticket => EditorPreload.reservePopout('problems', ticket), randomUUID()), false);
+    await Promise.all([first.waitForEvent('close'), page.reload()]);
+    assert.equal(app.windows().length, 1);
+
+    const problems = await open();
+    const items = problems.locator('.tw-problems__item');
+    assert.equal(await items.count(), 0);
+    // Report a note on a block of Sprite1 the way an extension does, while the stage is being edited.
+    await page.evaluate(() => {
+      const {vm} = window.ReduxStore.getState().scratchGui;
+      const sprite = vm.runtime.targets.find(target => target.getName() === 'Sprite1');
+      const [blockId] = sprite.blocks.getScripts();
+      vm.runtime[Symbol.for('@kubohiroya/turbowarp-compute/conversion-notes/v1')] = {
+        notes: id => id === sprite.id ? [{blockId, message: 'Test note'}] : []
+      };
+      vm.setEditingTarget(vm.runtime.getTargetForStage().id);
+      vm.runtime.emit('TW_PLUS_BLOCK_NOTES_CHANGED');
+    });
+    await items.filter({hasText: 'Test note'}).waitFor({state: 'visible'});
+    assert.equal(await items.count(), 1);
+    await items.click();
+    await page.waitForFunction(() => window.ReduxStore.getState().scratchGui.vm.editingTarget.getName() === 'Sprite1');
+    const child = await app.browserWindow(problems);
+    await Promise.all([problems.waitForEvent('close'), child.evaluate(win => win.close())]);
     assert.equal(app.windows().length, 1);
   }));
 
