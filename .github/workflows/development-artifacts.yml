@@ -74,6 +74,19 @@ jobs:
         run: |
           git config --global --add url.https://github.com/.insteadOf ssh://git@github.com/
           git config --global --add url.https://github.com/.insteadOf git@github.com:
+      # Only the download runs beside the other steps. Installing also upgrades libc6 and other
+      # libraries that those steps use, so it waits until the renderers are built.
+      - name: Start downloading Wine for the NSIS uninstaller build
+        if: matrix.target == 'nsis'
+        run: |
+          # Avoid the slow regional EC2 mirror when installing Wine's large packages.
+          printf '%s\n' 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
+          sudo dpkg --add-architecture i386
+          nohup bash -c '
+            sudo apt-get update &&
+            sudo apt-get install -y --download-only --no-install-recommends wine wine32:i386 xvfb xauth
+            echo "exit $?"
+          ' > "$RUNNER_TEMP/wine-download.log" 2>&1 < /dev/null &
       - uses: actions/checkout@v4
         with:
           path: desktop
@@ -177,11 +190,12 @@ jobs:
       - name: Install Wine for the NSIS uninstaller build
         if: matrix.target == 'nsis'
         run: |
-          # Avoid the slow regional EC2 mirror when installing Wine's large packages.
-          printf '%s\n' 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
-          sudo dpkg --add-architecture i386
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends wine wine64 wine32:i386 xvfb xauth
+          log="$RUNNER_TEMP/wine-download.log"
+          timeout 300 bash -c 'until grep -q "^exit " "$1"; do sleep 1; done' _ "$log" || { cat "$log"; exit 1; }
+          # A failed download is tried again here, where its error stops the job.
+          grep -qx 'exit 0' "$log" || { cat "$log"; sudo apt-get update; }
+          # The NSIS installer that Wine runs is a 32-bit program, so wine64 is not needed.
+          sudo apt-get install -y --no-install-recommends wine wine32:i386 xvfb xauth
       - name: Package and verify the development artifact
         working-directory: desktop
         env:
