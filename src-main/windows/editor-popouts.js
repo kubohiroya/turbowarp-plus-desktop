@@ -16,8 +16,9 @@ const fromMainFrame = (event, contents, url) => {
 };
 
 class EditorPopoutWindow extends AbstractWindow {
-  constructor (window, parentWindow, url, opensPage = false) {
+  constructor (window, parentWindow, url, {opensPage = false, copies = false} = {}) {
     super({existingWindow: window, parentWindow});
+    this.copies = copies;
     this.initialURL = opensPage ? url : 'about:blank';
     this.openingPage = opensPage;
     this.opensPage = opensPage;
@@ -99,6 +100,11 @@ class EditorPopoutWindow extends AbstractWindow {
     return false;
   }
 
+  async handlePermissionRequest (permission) {
+    // Writing only, as in the editor. Chat copies its invitation link.
+    return this.copies && permission === 'clipboard-sanitized-write';
+  }
+
   isPopup () {
     return true;
   }
@@ -169,7 +175,7 @@ function installEditorPopouts (editor, editorURL, enabled) {
       }
       children.set(window, {kind: 'dockview', window});
       window.once('closed', () => children.delete(window));
-      new EditorPopoutWindow(window, parent, panelURL, true);
+      new EditorPopoutWindow(window, parent, panelURL, {opensPage: true});
       return;
     }
     if (!isReservedPopout(frameName)) return;
@@ -184,7 +190,7 @@ function installEditorPopouts (editor, editorURL, enabled) {
     clearReservation(frameName);
     children.set(frameName, {kind, window});
     window.once('closed', () => children.delete(frameName));
-    new EditorPopoutWindow(window, parent, url.href);
+    new EditorPopoutWindow(window, parent, url.href, {copies: kind === 'chat'});
   });
   let currentURL = editorURL.href;
   contents.on('did-start-navigation', event => {

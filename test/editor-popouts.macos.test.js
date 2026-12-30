@@ -349,6 +349,26 @@ test('editor popouts require a reservation and isolate each child', {
     assert.equal(app.windows().length, 1);
   }));
 
+  await t.test('only the chat window may write the clipboard, and none may read it', () => launch(false, async (app, page) => {
+    for (const [kind, writes] of [['chat', true], ['variables', false]]) {
+      const [child] = await Promise.all([
+        app.waitForEvent('window', {timeout: 15000}),
+        page.evaluate(([kind, ticket]) => EditorPreload.reservePopout(kind, ticket) &&
+          window.open('about:blank', `tw-plus-${kind}-${ticket}`) !== null, [kind, randomUUID()])
+      ]);
+      await child.waitForURL(new RegExp(`/plus-gui/${kind}-popout\\.html#[0-9a-f-]+$`));
+      const window = await app.browserWindow(child);
+      // Ask the window itself, which leaves the clipboard of this Mac alone.
+      assert.deepEqual(await window.evaluate(async (win, file) => {
+        const AbstractWindow = process.getBuiltinModule('module').createRequire(file)('./abstract');
+        const popout = AbstractWindow.getWindowByWebContents(win.webContents);
+        return Promise.all(['clipboard-sanitized-write', 'clipboard-read', 'media']
+          .map(permission => popout.handlePermissionRequest(permission, {})));
+      }, path.join(repo, 'src-main/windows/editor.js')), [writes, false, false]);
+      await Promise.all([child.waitForEvent('close'), window.evaluate(win => win.close())]);
+    }
+  }));
+
   await t.test('the default panel window shows the code, returns on native close and closes with the editor', () => launch(false, async (app, page) => {
     const open = () => openPanel(app, page);
     assert.deepEqual(await page.evaluate(([url, ticket]) => [
