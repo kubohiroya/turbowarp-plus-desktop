@@ -12,7 +12,7 @@ Windows 用 NSIS は Ubuntu でクロスビルドする。Wine は NSIS のア�
 
 ## GitHub Actions の開発用ビルド
 
-`Desktop development artifacts` は対象ファイルが変わる PR と手動実行で動く。Desktop のコミット、`config/plus-renderer.json` の Editor、Editor の `site/source.json` が指定する GUI と VM を使う。固定を更新するときは Editor のリモート `main` と照合し、検証する生成物の `build-info.json` と一致させる。
+`Desktop development artifacts` は対象ファイルが変わる PR と手動実行で動く。Desktop の依存パッケージは `package-lock.json`、素材は `scripts/library-files.json` が同じ間、前回の結果をキャッシュから使う。PR は main が保存したキャッシュを使うので、この2つか workflow が変わると main でも動く。Desktop のコミット、`config/plus-renderer.json` の Editor、Editor の `site/source.json` が指定する GUI と VM を使う。固定を更新するときは Editor のリモート `main` と照合し、検証する生成物の `build-info.json` と一致させる。
 
 各 runner で通常のレンダラーと Plus レンダラーをビルドし、インストーラーを生成する。パッケージ内の Plus レンダラーと固定リビジョンを照合し、`build-info.json` の `editorWorkbench` を固定 Editor の lockfile とインストール済みの Workbench と照合した後、次を Actions の artifact にまとめる。
 
