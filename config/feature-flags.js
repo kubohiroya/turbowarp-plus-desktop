@@ -20,6 +20,7 @@ exports.editorPopouts = new Set(exports.plusRenderer ? [
   ['variables', process.env.TW_PLUS_DESKTOP_VARIABLES_POPOUT !== '0'],
   ['chat', process.env.TW_PLUS_DESKTOP_CHAT_POPOUT !== '0'],
   ['problems', process.env.TW_PLUS_DESKTOP_PROBLEMS_POPOUT !== '0'],
+  ['server-compiler', process.env.TW_PLUS_DESKTOP_SERVER_COMPILER_POPOUT !== '0'],
   ['dockview', process.env.TW_PLUS_DESKTOP_PANEL_POPOUT !== '0']
 ].filter(([, enabled]) => enabled).map(([kind]) => kind) : []);
 exports.projectIsolation = process.env.TW_PLUS_DESKTOP_PROJECT_ISOLATION === '1';
