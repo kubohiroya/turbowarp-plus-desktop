@@ -1,4 +1,4 @@
-"""Create an extension-free SB3 with a stage and one sprite for the D3 test."""
+"""Create an extension-free SB3 for the project process and editor popout tests."""
 import hashlib
 import json
 import sys
@@ -22,16 +22,24 @@ def costume(archive, name, width, height, color):
 with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as archive:
     backdrop = costume(archive, "Backdrop", 480, 360, "#fafafa")
     square = costume(archive, "Square", 40, 40, "#087f8c")
+    # The errors and warnings popout test attaches a note to the first script on Sprite1.
+    sprite_blocks = {
+        "start": {
+            "opcode": "event_whenflagclicked", "next": None, "parent": None,
+            "inputs": {}, "fields": {}, "shadow": False, "topLevel": True,
+            "x": 40, "y": 45,
+        },
+    }
     common = {
-        "variables": {}, "lists": {}, "broadcasts": {}, "blocks": {}, "comments": {},
+        "variables": {}, "lists": {}, "broadcasts": {}, "comments": {},
         "currentCostume": 0, "sounds": [], "volume": 100,
     }
     archive.writestr("project.json", json.dumps({
         "targets": [
             dict(common, isStage=True, name="Stage", layerOrder=0, costumes=[backdrop],
-                 tempo=60, videoTransparency=50, videoState="off"),
+                 blocks={}, tempo=60, videoTransparency=50, videoState="off"),
             dict(common, isStage=False, name="Sprite1", layerOrder=1, costumes=[square],
-                 visible=True, x=0, y=0, size=100, direction=90, draggable=False,
+                 blocks=sprite_blocks, visible=True, x=0, y=0, size=100, direction=90, draggable=False,
                  rotationStyle="all around"),
         ],
         "monitors": [], "extensions": [],
