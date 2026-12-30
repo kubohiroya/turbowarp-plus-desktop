@@ -199,6 +199,15 @@ app.on('web-contents-created', (event, webContents) => {
   });
 });
 
+// Electron can close a popout before its editor has asked about unsaved changes.
+// Close one owner at a time so cancelling quit leaves its panels in place.
+app.on('before-quit', event => {
+  const editor = AbstractWindow.getWindowsByClass(EditorWindow).find(editor => editor.hasOpenPopouts?.());
+  if (!editor) return;
+  event.preventDefault();
+  editor.closeForQuit();
+});
+
 app.on('window-all-closed', () => {
   if (!isMigrating) {
     app.quit();

@@ -399,6 +399,32 @@ test('editor popouts require a reservation and isolate each child', {
     assert.equal(app.windows().length, 1);
   }));
 
+  await t.test('cancelling app quit keeps the panel in its original window', {skip: headed}, () => launch(false, async (app, page) => {
+    const panel = await openPanel(app, page);
+    await page.evaluate(() => {
+      const {vm} = window.ReduxStore.getState().scratchGui;
+      vm.renameSprite(vm.editingTarget.id, 'Edited');
+    });
+    await page.waitForFunction(() => window.ReduxStore.getState().scratchGui.projectChanged);
+    await app.evaluate(({app, dialog}) => new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('Missing quit confirmation')), 8000);
+      dialog.showMessageBoxSync = (_window, options) => {
+        clearTimeout(timeout);
+        // Discard the temporary edit when the test harness quits the app for cleanup.
+        dialog.showMessageBoxSync = () => 1;
+        resolve();
+        return options.cancelId;
+      };
+      app.quit();
+    }));
+    assert.equal(app.windows().length, 2);
+    assert.equal(await panel.locator('.blocklySvg').first().isVisible(), true);
+    await panel.getByRole('tab', {name: /^(Costumes|コスチューム画像)$/}).dispatchEvent('click');
+    const child = await app.browserWindow(panel);
+    await Promise.all([panel.waitForEvent('close'), child.evaluate(win => win.close())]);
+    await page.getByRole('tabpanel', {name: 'Edited', exact: true}).waitFor({state: 'visible'});
+  }));
+
   await t.test('only the editor page itself opens panel windows, and they all close with it', () => launch(false, async (app, page) => {
     const panels = () => app.evaluate(({BrowserWindow}, url) => BrowserWindow.getAllWindows()
       .filter(window => window.webContents.getURL() === url).length, panelURL);

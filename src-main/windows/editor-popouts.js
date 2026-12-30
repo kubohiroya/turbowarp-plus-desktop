@@ -139,6 +139,7 @@ function installEditorPopouts (editor, editorURL, enabled) {
   });
   const reservations = new Map();
   const children = new Map();
+  editor.hasOpenPopouts = () => children.size > 0;
   const clearReservation = frameName => {
     clearTimeout(reservations.get(frameName)?.expiry);
     reservations.delete(frameName);
