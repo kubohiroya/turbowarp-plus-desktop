@@ -120,6 +120,7 @@ function installEditorPopouts (editor, editorURL, enabled) {
   if (enabled.has('pair')) editorURL.searchParams.set('twPlusPairPopout', '1');
   if (enabled.has('variables')) editorURL.searchParams.set('twPlusVariablesPopout', '1');
   if (enabled.has('chat')) editorURL.searchParams.set('twPlusChatPopout', '1');
+  if (enabled.has('problems')) editorURL.searchParams.set('twPlusProblemsPopout', '1');
 
   const parent = editor.window;
   const contents = parent.webContents;
