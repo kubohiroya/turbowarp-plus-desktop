@@ -138,6 +138,16 @@ app.whenReady().then(async () => {
           const ids = await evaluate(`Array.from(vm.extensionManager._loadedExtensions.keys())`);
           const added = ids.filter(id => !initialIds.includes(id));
           assert.equal(added.length, 1);
+          // A new project saves only the extensions it uses, so place one block of the added extension.
+          await evaluate(`(() => {
+            const id = ${JSON.stringify(added[0])};
+            const block = vm.runtime._blockInfo.find(category => category.id === id)?.blocks
+              .find(value => value.info?.opcode && value.json?.type);
+            if (!block) throw new Error('The added extension has no block to place');
+            vm.editingTarget.blocks.createBlock({id: 'source-product-probe', opcode: block.json.type,
+              inputs: {}, fields: {}, next: null, parent: null, shadow: false, topLevel: true, x: 0, y: 0});
+            return true;
+          })()`);
           const bytes = await evaluate(`(async()=>Array.from(new Uint8Array(await (await vm.saveProjectSb3()).arrayBuffer())))()`);
           fs.writeFileSync(path.join(root,'product-installed.sb3'),Buffer.from(bytes));
           const Zip = require(configuration.zipModule);
