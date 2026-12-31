@@ -178,9 +178,16 @@ jobs:
       - name: Build the Desktop assets and renderers
         working-directory: desktop
         run: |
-          npm run fetch
-          npm run webpack:prod
-          npm run webpack:plus -- ../editor ../scratch-gui
+          # The two renderers write to separate directories and read nothing from each other.
+          # The shorter half runs in the background, and its log is printed once both have ended.
+          log="$RUNNER_TEMP/standard-renderer.log"
+          (npm run fetch && npm run webpack:prod) > "$log" 2>&1 &
+          standard=$!
+          status=0
+          npm run webpack:plus -- ../editor ../scratch-gui || status=$?
+          wait "$standard" || status=$?
+          cat "$log"
+          exit "$status"
       - name: Verify Git file permissions and the local Git panel without showing windows
         if: matrix.os == 'macos'
         working-directory: desktop
