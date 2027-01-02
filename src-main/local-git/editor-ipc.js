@@ -140,8 +140,8 @@ function installEditorGit (ipc, webContents, {
     return restored;
   });
   handle('finish', async () => (await getService(false))?.finish() ?? null);
-  handle('authorize', async (remote, write, review) =>
-    (await getService(false))?.createSession(remote, write, review) ?? null);
+  handle('authorize', async (remote, write, review, issues) =>
+    (await getService(false))?.createSession(remote, write, review, issues) ?? null);
   handle('session', async () => (await getService(false))?.getSession() ?? null);
   handle('disconnect', () => release(true));
 

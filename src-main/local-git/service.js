@@ -1,6 +1,7 @@
 const {createHash, randomBytes} = require('node:crypto');
 const {createGitHubAuth, GitServiceError, restRateLimited, retryAfterSeconds} = require('./github-auth');
 const {parseRemote, startGitProxy} = require('./git-proxy');
+const {recordIssueWrite, reserveIssueWrite} = require('./github-issues');
 const {applyResult, clearReviewRecords, createReviewRecords, reserveReview, reserveStep} = require('./review-submits');
 
 const SESSION_MS = 5 * 60_000;
@@ -31,6 +32,7 @@ async function startDesktopGit ({
   function expired (selected) {
     if (selected.public.expiresAt > now()) return false;
     selected.pushIds.clear();
+    selected.issueWrites.clear();
     clearReviewRecords(selected.reviews);
     return true;
   }
@@ -38,6 +40,7 @@ async function startDesktopGit ({
   function end (selected) {
     if (!selected) return;
     selected.controller.abort();
+    selected.issueWrites.clear();
     clearReviewRecords(selected.reviews);
   }
 
@@ -52,7 +55,7 @@ async function startDesktopGit ({
     authOperation = null;
   }
 
-  async function repository (remote, write, accessToken, signal, rateLimit = false) {
+  async function inspect (remote, write, accessToken, signal, rateLimit = false) {
     const metadata = await github.repository(remote.owner, remote.repo, accessToken, signal, rateLimit).catch(error => {
       if (!signal.aborted && error.code === 'REAUTH_REQUIRED' && localToken?.accessToken === accessToken) {
         const {remembered} = localToken;
@@ -68,7 +71,14 @@ async function startDesktopGit ({
         typeof metadata.full_name !== 'string') throw new GitServiceError(403, 'FORBIDDEN');
     const name = parseRemote('https://github.com/' + metadata.full_name);
     if (!sameRemote(name, remote)) throw new GitServiceError(403, 'FORBIDDEN');
-    return {...name, id: metadata.id};
+    return {...name, id: metadata.id, access: {
+      private: metadata.private, canWrite: metadata.permissions.push === true && metadata.archived !== true
+    }};
+  }
+
+  async function repository (...request) {
+    const {access: _, ...found} = await inspect(...request);
+    return found;
   }
 
   async function verifyToken (remote, accessToken, signal, expectedId) {
@@ -252,22 +262,36 @@ async function startDesktopGit ({
     },
     // The GitHub API routes. Every request checks the session and the repository ID; a review submit ID or step is
     // reserved after the last `await`, so the check and the state change cannot interleave with another request.
-    async authorizeGitHub (bearer, {owner, repo, operation, reviewId, submit}, signal) {
+    async authorizeGitHub (bearer, {owner, repo, operation, reviewId, submit, issueWrite}, signal) {
       const selected = session;
       if (!selected || selected.public.bearer !== bearer) throw new GitServiceError(401, 'SESSION_REQUIRED');
       if (expired(selected)) throw new GitServiceError(401, 'SESSION_EXPIRED');
-      if (!sameRemote({owner, repo}, selected.remote) || (operation === 'review' && !selected.review)) {
+      if (!sameRemote({owner, repo}, selected.remote) || (operation === 'review' && !selected.review) ||
+          (operation === 'issue-write' && !selected.issues)) {
         throw new GitServiceError(403, 'FORBIDDEN');
       }
       const requestSignal = AbortSignal.any([signal, selected.controller.signal]);
-      const {accessToken} = await github.getCredentials();
+      const issueLog = operation === 'issue-read' || operation === 'issue-write';
+      // The Issue log works with every way to connect, as Git does.
+      const {accessToken} = await (issueLog ? getCredentials() : github.getCredentials());
       requestSignal.throwIfAborted();
-      const verified = await repository(selected.repository, false, accessToken, requestSignal, true);
+      const {access, ...verified} = await inspect(selected.repository, false, accessToken, requestSignal, true);
       requestSignal.throwIfAborted();
       if (selected !== session) throw new GitServiceError(401, 'SESSION_REQUIRED');
       if (expired(selected)) throw new GitServiceError(401, 'SESSION_EXPIRED');
       if (verified.id !== selected.repository.id) throw new GitServiceError(403, 'FORBIDDEN');
       const grant = {accessToken, repository: verified, signal: selected.controller.signal};
+      if (issueLog) {
+        // Anyone can comment in a public repository, so a write also needs the right to push.
+        if (operation === 'issue-write' && !access.canWrite) throw new GitServiceError(403, 'FORBIDDEN');
+        // People are told who can read the conversation, so this is never guessed.
+        if (typeof access.private !== 'boolean') throw new GitServiceError(502, 'UPSTREAM_FAILURE');
+        const issueResult = issueWrite && reserveIssueWrite(selected.issueWrites, issueWrite, now());
+        return {
+          ...grant, ...access, accountId: selected.public.account.id, issueResult,
+          ...(issueWrite && {recordIssue: result => recordIssueWrite(selected.issueWrites, issueWrite.id, result)})
+        };
+      }
       if (reviewId) reserveReview(selected.reviews, reviewId);
       if (!submit) return grant;
       const record = reserveStep(selected.reviews, submit, verified.id, now());
@@ -351,10 +375,11 @@ async function startDesktopGit ({
       });
     },
     getState,
-    // `review` adds the grant to send pull request reviews through the GitHub API routes.
-    async createSession (remoteUrl, write = false, review = false) {
+    // `review` adds the grant to send pull request reviews through the GitHub API routes, and `issues` the one to write
+    // Issues and comments of the Issue log.
+    async createSession (remoteUrl, write = false, review = false, issues = false) {
       if (closed) throw new GitServiceError(401, 'SESSION_REQUIRED');
-      if (typeof write !== 'boolean' || typeof review !== 'boolean') throw new GitServiceError(400, 'BAD_REQUEST');
+      if (typeof write !== 'boolean' || typeof review !== 'boolean' || typeof issues !== 'boolean') throw new GitServiceError(400, 'BAD_REQUEST');
       const remote = parseRemote(remoteUrl);
       const {signal} = lifetime;
       const ticket = ++revision;
@@ -374,10 +399,10 @@ async function startDesktopGit ({
       if (credentials.repository && approved.id !== credentials.repository.id) {
         throw new GitServiceError(403, 'FORBIDDEN');
       }
-      if ((write || review) && confirmRepository) {
+      if ((write || review || issues) && confirmRepository) {
         signal.throwIfAborted();
         const allowed = await confirmRepository(Object.freeze({account: verifiedAccount,
-          repository: Object.freeze({...approved}), write, review}), signal);
+          repository: Object.freeze({...approved}), write, review, ...(issues && {issues})}), signal);
         signal.throwIfAborted();
         if (allowed !== true) throw new GitServiceError(403, 'FORBIDDEN');
       }
@@ -388,8 +413,8 @@ async function startDesktopGit ({
       });
       end(session);
       session = {
-        remote, write, review, repository: approved, controller: new AbortController(), public: publicSession,
-        pushIds: new Set(), reviews: createReviewRecords()
+        remote, write, review, issues, repository: approved, controller: new AbortController(), public: publicSession,
+        pushIds: new Set(), reviews: createReviewRecords(), issueWrites: new Map()
       };
       return publicSession;
     },

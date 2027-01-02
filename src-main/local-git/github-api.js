@@ -1,5 +1,7 @@
 const {randomUUID} = require('node:crypto');
 const {GitServiceError, restRateLimited, retryAfterSeconds} = require('./github-auth');
+const {digestIssueWrite, isIssueEtag, matchIssuePath, resolveIssueRoute, runIssueRoute, validateIssueInput} =
+  require('./github-issues');
 const {githubReviewDocuments, isGitHubReviewOperation} = require('./github-review-documents');
 
 /**
@@ -19,14 +21,14 @@ const MIB = 1024 * KIB;
 const MAX_BODY_LENGTH = 65_536;
 const MAX_PATH_BYTES = 1024;
 const MAX_PULL_REQUEST_NUMBER = 2_147_483_647;
-const FEATURES = ['pulls-read', 'review-threads', 'reviews-body', 'repository-rename'];
+const FEATURES = ['pulls-read', 'review-threads', 'reviews-body', 'repository-rename', 'issue-log'];
 const MAX_REPOSITORY_NAME_LENGTH = 100;
 const EVENTS = ['COMMENT', 'APPROVE', 'REQUEST_CHANGES'];
 const submitIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const nodeIdPattern = /^[A-Za-z0-9_=-]{1,200}$/u;
 const commitOidPattern = /^[0-9a-f]{40}$/u;
 const pathPattern = new RegExp('^/v1/github/([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9_.-]+)/' +
-  '(?:(pulls)|pulls/([1-9][0-9]{0,9})|pulls/([1-9][0-9]{0,9})/(reviews)|graphql/([A-Za-z]+)|(name))$', 'u');
+  '(?:(pulls)|pulls/([1-9][0-9]{0,9})|pulls/([1-9][0-9]{0,9})/(reviews)|graphql/([A-Za-z]+)|(name)|(repository|issues(?:/[a-z0-9]+){0,2}))$', 'u');
 
 const stepOf = {
   pullRequestReviewContext: 'context',
@@ -62,7 +64,7 @@ function parseGitHubApiFeatures (value) {
 function matchPath (path) {
   const match = pathPattern.exec(path);
   if (!match || match[0] !== path) return null;
-  const [, owner, repo, pulls, pull, reviewsNumber, reviews, operation, name] = match;
+  const [, owner, repo, pulls, pull, reviewsNumber, reviews, operation, name, issues] = match;
   // The GitHub API names a repository without the `.git` suffix of the Git routes.
   if (['.', '..'].includes(repo) || repo.toLowerCase().endsWith('.git')) return null;
   if (pulls) return {owner, repo, feature: 'pulls-read', target: {kind: 'pulls'}};
@@ -75,6 +77,10 @@ function matchPath (path) {
     return number > MAX_PULL_REQUEST_NUMBER ? null : {owner, repo, feature: 'reviews-body', target: {kind: 'reviews', number}};
   }
   if (name) return {owner, repo, feature: 'repository-rename', target: {kind: 'name'}};
+  if (issues) {
+    const issue = matchIssuePath(issues);
+    return issue && {owner, repo, feature: 'issue-log', target: {kind: 'issue-log', issue}};
+  }
   return {owner, repo, feature: 'review-threads', target: {kind: 'graphql', operation}};
 }
 
@@ -92,6 +98,10 @@ function resolveRoute ({target}, method, search) {
     return page === null ? null : {kind: 'pulls', page};
   }
   if (target.kind === 'pull') return method === 'GET' && search === '' ? {kind: 'pull', number: target.number} : null;
+  if (target.kind === 'issue-log') {
+    const issue = resolveIssueRoute(target.issue, method, search);
+    return issue && {kind: 'issue-log', issue};
+  }
   if (target.kind === 'name') return method === 'POST' && search === '' ? {kind: 'rename'} : null;
   if (target.kind === 'reviews') {
     if (method === 'POST') return search === '' ? {kind: 'create-review', number: target.number} : null;
@@ -356,11 +366,16 @@ async function readRequest (req, length) {
 /**
  * Handles one request under `/v1/github`. The caller has checked the peer address, `Host` and `Origin`, and set the
  * CORS and cache headers. `authorize(bearer, request, signal)` checks the session and the repository ID, reserves the
- * review submit ID or step, and returns `{accessToken, repository, signal, submit?, report?}`. `rename(bearer, request,
+ * review submit ID or step, or the ID of a new Issue or comment, and returns `{accessToken, repository, signal, submit?,
+ * report?}`, for the Issue log also `{accountId, private, canWrite, issueResult?, recordIssue?}`. `rename(bearer, request,
  * signal)` renames the session's repository and returns `{owner, repo, repositoryId}`.
  */
 async function handleGitHubApi (req, res, {features, authorize, rename, request, now}) {
   const respond = (status, value) => {
+    if (status === 304) {
+      res.writeHead(304);
+      return res.end();
+    }
     res.writeHead(status, {'Content-Type': 'application/json'});
     res.end(JSON.stringify(value));
   };
@@ -379,10 +394,16 @@ async function handleGitHubApi (req, res, {features, authorize, rename, request,
   const method = preflight ? req.headers['access-control-request-method'] : req.method;
   const route = typeof method === 'string' ? resolveRoute(path, method, search) : null;
   if (!route) return fail(400, 'BAD_REQUEST');
-  const post = method === 'POST';
+  const post = method === 'POST' || method === 'PATCH';
+  const issueRoute = route.kind === 'issue-log' ? route.issue : null;
+  const creates = issueRoute?.kind === 'create-issue' || issueRoute?.kind === 'create-comment';
   if (preflight) {
     res.setHeader('Vary', 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers');
-    const allowed = post ? ['authorization', 'content-type', 'review-submit-id'] : ['authorization'];
+    const allowed = ['authorization'];
+    if (post) allowed.push('content-type');
+    if (creates) allowed.push('issue-write-id');
+    else if (post && !issueRoute) allowed.push('review-submit-id');
+    if (issueRoute?.kind === 'comments') allowed.push('if-none-match');
     const requested = (req.headers['access-control-request-headers'] || '').toLowerCase().split(',')
       .map(header => header.trim()).filter(Boolean);
     if (requested.some(header => !allowed.includes(header))) return fail(403, 'FORBIDDEN');
@@ -420,6 +441,15 @@ async function handleGitHubApi (req, res, {features, authorize, rename, request,
     : submitRequired) {
     return fail(400, 'BAD_REQUEST');
   }
+  const writeId = req.headers['issue-write-id'];
+  if (creates ? !submitIdPattern.test(writeId ?? '') || req.headersDistinct['issue-write-id']?.length !== 1
+    : writeId !== undefined) {
+    return fail(400, 'BAD_REQUEST');
+  }
+  const etag = issueRoute?.kind === 'comments' ? req.headers['if-none-match'] : undefined;
+  if (etag !== undefined && !isIssueEtag(etag)) return fail(400, 'BAD_REQUEST');
+  const issueInput = issueRoute && post ? validateIssueInput(issueRoute.kind, input) : null;
+  if (issueRoute && post && !issueInput) return fail(400, 'BAD_REQUEST');
   const review = route.kind === 'create-review' ? validateReview(input) : null;
   if (route.kind === 'create-review' && !review) return fail(400, 'BAD_REQUEST');
   const variables = route.kind === 'graphql' ? validateVariables(route.operation, input) : null;
@@ -432,17 +462,19 @@ async function handleGitHubApi (req, res, {features, authorize, rename, request,
   const cancellation = new AbortController();
   res.once('close', () => { if (!res.writableFinished) cancellation.abort(); });
   const timeout = AbortSignal.timeout(UPSTREAM_TIMEOUT);
-  const reserves = route.kind === 'create-review' || (route.kind === 'graphql' && submitId !== undefined);
+  const reserves = route.kind === 'create-review' || (route.kind === 'graphql' && submitId !== undefined) ||
+    Boolean(issueRoute && post);
 
-  const rest = (grant, suffix, accept, signal, body) => request(REST_ORIGIN + '/repos/' + grant.repository.owner + '/' +
+  const rest = (grant, suffix, accept, signal, body, {method: sent = body === undefined ? 'GET' : 'POST', etag: known} = {}) => request(REST_ORIGIN + '/repos/' + grant.repository.owner + '/' +
     grant.repository.repo + suffix, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: sent,
     headers: {
       Authorization: 'Bearer ' + grant.accessToken,
       Accept: accept,
       'X-GitHub-Api-Version': '2022-11-28',
       'User-Agent': USER_AGENT,
-      ...(body !== undefined && {'Content-Type': 'application/json'})
+      ...(body !== undefined && {'Content-Type': 'application/json'}),
+      ...(known !== undefined && {'If-None-Match': known})
     },
     ...(body !== undefined && {body}),
     redirect: 'manual',
@@ -585,6 +617,18 @@ async function handleGitHubApi (req, res, {features, authorize, rename, request,
     if (route.kind === 'rename') {
       // A rename runs to its end once sent, like a review step; only the timeout and the end of the session stop it.
       return rename(bearer[1], {owner: path.owner, repo: path.repo, name: newName}, timeout);
+    }
+    if (issueRoute) {
+      const issueWrite = creates ? {id: writeId, digest: digestIssueWrite(issueRoute, issueInput)} : undefined;
+      const grant = await grantFor({operation: post ? 'issue-write' : 'issue-read', ...(issueWrite && {issueWrite})});
+      if (grant.issueResult) return grant.issueResult;
+      return runIssueRoute(issueRoute, issueInput, etag, grant, {
+        rest: (suffix, {body, ...options} = {}) =>
+          rest(grant, suffix, 'application/vnd.github+json', grant.upstreamSignal, body, options),
+        readJson, rateLimited: restRateLimited, failure: restFailure,
+        lost: () => unknownError({timeout: timeout.aborted}),
+        record: result => { if (issueWrite) grant.recordIssue(result); }
+      });
     }
     if (route.kind === 'pulls' || route.kind === 'pull' || route.kind === 'reviews') {
       const grant = await grantFor({operation: 'read'});
@@ -803,7 +847,7 @@ async function handleGitHubApi (req, res, {features, authorize, rename, request,
 
   try {
     const value = await run();
-    if (!res.destroyed) respond(200, value);
+    if (!res.destroyed) respond(value === null ? 304 : 200, value);
   } catch (error) {
     if (res.destroyed || res.headersSent) return;
     if (error instanceof GitServiceError) return fail(error.status, error.code, error.retryAfter);

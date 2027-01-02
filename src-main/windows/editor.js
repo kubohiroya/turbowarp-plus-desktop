@@ -59,8 +59,8 @@ const gitEnabled = plusRenderer && !projectProcess.worker;
 const gitClientIdOverride = process.env.TW_PLUS_DESKTOP_GIT_CLIENT_ID;
 const gitClientId = /^[A-Za-z0-9_]+$/u.test(gitClientIdOverride ?? '') ? gitClientIdOverride : undefined;
 // The GitHub API route groups of the loopback Git proxy, such as `pulls-read,review-threads,reviews-body`. Only
-// `repository-rename` is on by default; an empty value turns every group off.
-const gitGitHubApi = process.env.TW_PLUS_DESKTOP_GIT_GITHUB_API ?? 'repository-rename';
+// `repository-rename` and `issue-log` are on by default; an empty value turns every group off.
+const gitGitHubApi = process.env.TW_PLUS_DESKTOP_GIT_GITHUB_API ?? 'repository-rename,issue-log';
 const gitTokenPrompt = gitEnabled && gitPersonalAccessToken ? createPersonalTokenPrompt() : undefined;
 const credentialHelper = gitEnabled && gitCredentialHelper ? createGitCredentialHelper() : undefined;
 const gitStore = gitEnabled && (gitClientId || gitTokenPrompt || credentialHelper)
@@ -970,9 +970,10 @@ class EditorWindow extends ProjectRunningWindow {
             return response === 1;
           }
         },
-        confirmPairRepository: async ({account, repository, write, review}, signal) => {
+        confirmPairRepository: async ({account, repository, write, review, issues}, signal) => {
           const ja = settings.locale?.startsWith('ja');
-          const operations = [write && (ja ? 'プッシュ' : 'Push'), review && (ja ? 'レビュー送信' : 'Submit reviews')].filter(Boolean);
+          const operations = [write && (ja ? 'プッシュ' : 'Push'), review && (ja ? 'レビュー送信' : 'Submit reviews'),
+            issues && (ja ? 'Issueとコメントの書き込み' : 'Write Issues and comments')].filter(Boolean);
           const {response} = await dialog.showMessageBox(this.window, {
             type: 'question', title: APP_NAME,
             message: ja ? 'このアカウントでGitHubの操作を許可しますか？' : 'Allow GitHub operations as this account?',
