@@ -599,7 +599,7 @@ test('GitHub API routes reject other methods, paths, queries and bodies before c
   const bad = [
     api('/pulls', {method: 'DELETE'}), api('/pulls?page=0'), api('/pulls?page=51'), api('/pulls?page=1&page=2'),
     api('/pulls?page=01'), api('/pulls?state=open'), api('/pulls/7?page=1'), api('/pulls/07'), api('/pulls/2147483648'),
-    api('/pulls/7/reviews?page=11'), api('/pulls/7/files'), api('/issues'), api('/graphql/pullRequestReviewContext'),
+    api('/pulls/7/reviews?page=11'), api('/pulls/7/files'), api('/commits'), api('/graphql/pullRequestReviewContext'),
     call(service, session, '/v1/github/owner/project.git/pulls'), call(service, session, '/v1/github/owner/%2e%2e/pulls'),
     graphql('deleteRepository', {number: 7}, submitId()),
     graphql('pullRequestReviewContext', {number: 7, query: '{ viewer { login } }'}),
@@ -1067,7 +1067,7 @@ test('the authorize handler passes the review grant through', async () => {
   const event = {sender: contents, senderFrame: contents.mainFrame};
   assert.equal(await handlers.get('local-git-authorize')(event, desktopRemote, false, true), null);
   const preload = require('node:fs').readFileSync(require.resolve('../src-preload/editor.js'), 'utf8');
-  assert.match(preload, /authorizeRepository: \(remote, write = false, review = false\) =>\s+ipcRenderer\.invoke\('local-git-authorize', remote, write, review\)/u);
+  assert.match(preload, /authorizeRepository: \(remote, write = false, review = false, issues = false\) =>\s+ipcRenderer\.invoke\('local-git-authorize', remote, write, review, issues\)/u);
 });
 
 test('token-only auth stays hidden from older Editors and cancellation releases the connection', async t => {

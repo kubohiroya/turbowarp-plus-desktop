@@ -44,8 +44,8 @@ const localGit = {
   begin: (remember = false) => ipcRenderer.invoke('local-git-begin', remember),
   finish: () => ipcRenderer.invoke('local-git-finish'),
   restore: () => ipcRenderer.invoke('local-git-restore'),
-  authorizeRepository: (remote, write = false, review = false) =>
-    ipcRenderer.invoke('local-git-authorize', remote, write, review),
+  authorizeRepository: (remote, write = false, review = false, issues = false) =>
+    ipcRenderer.invoke('local-git-authorize', remote, write, review, issues),
   getSession: () => ipcRenderer.invoke('local-git-session'),
   disconnect: () => ipcRenderer.invoke('local-git-disconnect')
 };
@@ -80,8 +80,8 @@ contextBridge.exposeInMainWorld('EditorPreload', {
     create: () => ipcRenderer.invoke('pair-git-create'),
     begin: slot => ipcRenderer.invoke('pair-git-begin', slot),
     finish: slot => ipcRenderer.invoke('pair-git-finish', slot),
-    authorizeRepository: (slot, remote, write = false, review = false) =>
-      ipcRenderer.invoke('pair-git-authorizeRepository', slot, remote, write, review),
+    authorizeRepository: (slot, remote, write = false, review = false, issues = false) =>
+      ipcRenderer.invoke('pair-git-authorizeRepository', slot, remote, write, review, issues),
     getSession: slot => ipcRenderer.invoke('pair-git-getSession', slot),
     disconnect: slot => ipcRenderer.invoke('pair-git-disconnect', slot)
   } : null,

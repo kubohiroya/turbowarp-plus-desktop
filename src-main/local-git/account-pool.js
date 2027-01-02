@@ -46,8 +46,8 @@ function createGitAccountPool (options, start = startDesktopGit) {
     },
     async begin (id) { return (await get(id)).begin(false); },
     async finish (id) { return (await get(id)).finish(); },
-    async authorizeRepository (id, remote, write = false, review = false) {
-      return (await get(id)).createSession(remote, write, review);
+    async authorizeRepository (id, remote, write = false, review = false, issues = false) {
+      return (await get(id)).createSession(remote, write, review, issues);
     },
     async authorizePublication (id, remote, repositoryId) {
       for (const [slot, pending] of slots) {
